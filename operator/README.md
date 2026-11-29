@@ -5,7 +5,7 @@ tool, and when a box cracks. Ed watches the wire and heckles.
 
 ```
 node operator/server.js        # mock mode, http://127.0.0.1:4205
-node --test operator/test/     # normalizer tests
+cd operator; npm test          # normalizer tests
 ```
 
 Node 21.7+ and nothing else: no install step, no dependencies. Fonts come from Google Fonts and
