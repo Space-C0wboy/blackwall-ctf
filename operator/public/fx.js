@@ -1,4 +1,4 @@
-/* BLACKWALL//OPERATOR effects layer. Listens to app.js over the window.BW bus and adds the eye
+/* BLACKWALL//0P3R4T0R effects layer. Listens to app.js over the window.BW bus and adds the eye
    candy plus the settings screen. Every effect checks its switch in cfg before it does anything.
    Text shown here is either from fixed lists or goes through textContent, never innerHTML. */
 (() => {

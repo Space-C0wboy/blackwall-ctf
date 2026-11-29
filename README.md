@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/images/dashboard.png" width="900" alt="The Blackwall Operator dashboard in simulation mode: a ranked roster of pixel-critter divers on the left, target boxes behind the Blackwall in the middle with Ed's shift log, sticky notes and small TV below them, the live request feed on the right, and news, football and stock tickers along the bottom">
+<img src="docs/images/dashboard.png" width="900" alt="The Blackwall 0P3R4T0R dashboard in simulation mode: a ranked roster of pixel-critter divers on the left, target boxes behind the Blackwall in the middle with Ed's shift log, sticky notes and small TV below them, the live request feed on the right, and news, football and stock tickers along the bottom">
 
-# BLACKWALL//OPERATOR
+# BLACKWALL//0P3R4T0R
 
 **A live "operator" view of the DC205 Blackwall Trilogy CTF: who is hitting what, with which tool, and the moment a box cracks.**
 

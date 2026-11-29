@@ -1,4 +1,4 @@
-/* BLACKWALL//OPERATOR operator life. The attackers win in the end, and this file lets it show: one
+/* BLACKWALL//0P3R4T0R operator life. The attackers win in the end, and this file lets it show: one
    morale value for the whole room drives how distracted, sloppy and beaten Ed looks. Every piece has
    its own switch on the settings screen. All text here is from fixed lists or goes through textContent. */
 (() => {

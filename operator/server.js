@@ -1,4 +1,4 @@
-// Blackwall Operator: tiny zero-dependency adapter. Pulls CTF access events from one source
+// Blackwall 0P3R4T0R: tiny zero-dependency adapter. Pulls CTF access events from one source
 // (mock | ngsiem | tail), normalizes them, and fans them out to browsers over SSE.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -406,7 +406,7 @@ const health = () => ({ source: SOURCE, evAge: H.evAt ? Date.now() - H.evAt : nu
   rules: RULES_ON, rulesAge: H.rulesAt ? Date.now() - H.rulesAt : null, rulesErr: H.rulesErr, journal: REC_PATH ? H.bytes : null, kept: backlog.length, screens: clients.size });
 http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
-  if (!authed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Blackwall Operator", charset="UTF-8"' }).end('password required'); return; }
+  if (!authed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Blackwall 0P3R4T0R", charset="UTF-8"' }).end('password required'); return; }
   // Rehearsal aid: POST /sim?n=20 shows fake rule hits on every open screen. They are sent to browsers only,
   // never journaled or kept, so a page reload clears them. The custom header keeps other web pages from firing it.
   if (p === '/sim' && req.method === 'POST' && req.headers['x-sim']) {
@@ -432,7 +432,7 @@ http.createServer((req, res) => {
   if (!f) { res.writeHead(404).end('not found'); return; }
   res.writeHead(200, { 'content-type': `${f[1]}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   fs.createReadStream(path.join(dir, 'public', f[0])).pipe(res);
-}).listen(PORT, HOST, () => console.log(`Blackwall Operator [${SOURCE}] -> http://${HOST}:${PORT}`));
+}).listen(PORT, HOST, () => console.log(`Blackwall 0P3R4T0R [${SOURCE}] -> http://${HOST}:${PORT}`));
 setInterval(() => { const h = health(); for (const c of clients) send(c, 'health', h); }, 5000); // doubles as the keep-alive
 
 if (SOURCE === 'ngsiem') { ngsiem(); if (RULES_ON && hasFalcon()) rules(); }

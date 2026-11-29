@@ -1,4 +1,4 @@
-/* BLACKWALL//OPERATOR client. Everything from the wire (paths, user agents, hosts) is attacker
+/* BLACKWALL//0P3R4T0R client. Everything from the wire (paths, user agents, hosts) is attacker
    controlled, so it only ever reaches the DOM through textContent or canvas fillText. */
 (() => {
   'use strict';

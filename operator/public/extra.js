@@ -1,4 +1,4 @@
-/* BLACKWALL//OPERATOR operator tools: health strip, debrief export, highlight reel, and Ed answering
+/* BLACKWALL//0P3R4T0R operator tools: health strip, debrief export, highlight reel, and Ed answering
    questions. Reads app.js state over window.BW. Wire-derived text only ever goes through textContent. */
 (() => {
   'use strict';
