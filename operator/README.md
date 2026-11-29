@@ -30,8 +30,14 @@ fall back to system monospace offline.
 - **Flags**: with `CTFD_URL` + `CTFD_TOKEN` set, solves show as `FLAG CAPTURED` stamps and the first
   solve of each challenge fires a `FIRST BLOOD` flare. A solve is tied to a diver when the CTFd
   user name equals their handle in `players.json`.
-- **Kill chain** on each card: `R S A X P *` light up for recon, scan, auth, exploit, pop, solve.
-  These are the dashboard's own heuristics, not the NG-SIEM correlation rules.
+- **Kill chain** on each card. On NG-SIEM each light is one of the real `Blackwall CTF - *`
+  correlation rules, in attack order, lit only when that rule fires for that player:
+  `G` invite-gate brute force, `D` content-discovery scan, `N` NoSQL injection, `V` vault IDOR,
+  `B` backup exfil, `L` login brute force, `O` operator console, `X` sysop RCE probe, `+` any other
+  rule with the prefix, then the flag. A hit also stamps `RULE FIRED` and lands in the player card.
+  Hits are read from `xdr_indicatorsrepo` (trigger events joined to their matched events by
+  `Ngsiem.detection.id`), so they trail the traffic by the rule schedule (5 to 15 minutes).
+  In mock, tail and replay modes the lights fall back to local heuristics: `R S A X P`.
 - **Badges**: `1ST` (first blood), `LOUD` (most scanner traffic), `GHOST` (exploits with no scanner
   noise), `KICKER` (first to pop or drop a box), `OWL` (active before 05:00).
 - **Moods**: critters wear a hard hat while scanning, sweat while brute forcing a login, put on
@@ -74,6 +80,8 @@ file is re-read on every browser connect, so edit it and refresh the page.
   `bw-p<player>-<role>`, so `HUB`), or to `???` when Traefik had no router for the request.
 - Players behind one shared NAT IP are told apart on their instance hosts, but their hub/platform
   hits go to whichever of them was seen last on that IP.
+- Rules that group by `source.ip` (the brute force and discovery rules) report an IP, not a host,
+  so those hits go to the player last seen on that IP.
 - POST bodies are not in the access log, so body-only exploits show as plain requests.
 - The CTFd solve feed is written against the documented API and exercised only through the mock;
   it has not been run against the live CTFd.

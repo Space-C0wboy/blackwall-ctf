@@ -219,6 +219,7 @@
     down: ['{box} went dark! origin is not answering.', 'box down! box down! {box} needs a hug (and a restart).'],
     up: ['{box} is back online. phew~', 'origin answered again. {box} lives!'],
     solve: ['flag captured! {op} cracked {x}.', '{op} solved {x}. Ed is taking notes~'],
+    rule: ['Gotcha! the SIEM caught {op}: {x}.', 'detection fired on {op}. {x}. case opened!', 'Ed saw that, {op}. rule hit: {x}.'],
     blood: ['FIRST BLOOD! {op} is first through {x}!', 'nobody had {x} until {op}. first blood!'],
     overtake: ['{op} just passed {rival}! drama!', 'move over {rival}, {op} is coming through~'],
     turf: ['{rival} and {op} are both hammering {box}. share nicely!', 'turf war on {box}: {rival} vs {op}!'],
@@ -234,7 +235,7 @@
     wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '12%', y: '72%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~' },
   };
   const ops = new Map(), seen = new Set(), cool = new Map();
-  const stats = { scan: 0, xpl: 0, pop: 0, solve: 0, times: [] };
+  const stats = { scan: 0, xpl: 0, pop: 0, solve: 0, rule: 0, times: [] };
   let names = {}, focus = null, dirty = true, spoiler = false, kicker = null, ready = false, lastLive = Date.now();
   const once = (key, ms) => { const now = Date.now(); if ((cool.get(key) || 0) > now) return false; cool.set(key, now + ms); return true; };
 
@@ -276,12 +277,12 @@
     if ([...ops.values()].some((p) => p.handle === handle)) handle += '-' + (h >>> 24).toString(16);
     const s = critter(key), disp = el('canvas'); disp.width = disp.height = 12;
     o = { key, handle: String(handle).slice(0, 18), color: s.color, base: s.canvas, sprite: disp, first: Date.now(), solves: 0, popUntil: 0, crownUntil: 0,
-      tools: new Set(), boxes: new Set(), tagc: new Map(), chain: new Set(), log: [], badges: [], req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
+      tools: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
     const c = o.card = el('button', 'op'); c.type = 'button';
     const main = el('div'), h1 = el('div', 'op-h'), nm = el('span', '', o.handle);
     nm.style.color = o.color;
     h1.append(nm, o.stEl = el('span', 'op-st'), o.bdEl = el('span', 'op-bd'));
-    const row = el('div', 'op-row'); o.chEl = el('span', 'op-chain'); o.chEl.title = 'kill chain: recon, scan, auth, exploit, pop, solve';
+    const row = el('div', 'op-row'); o.chEl = el('span', 'op-chain'); o.chEl.title = STAGES === RULE_STAGES ? 'NG-SIEM rules fired: Gate brute force, Discovery scan, NoSQL injection, Vault IDOR, Backup exfil, Login brute force, Operator console, X = sysop RCE probe, + other, flag' : 'kill chain: recon, scan, auth, exploit, pop, solve';
     for (const [, letter] of STAGES) o.chEl.append(el('i', '', letter));
     row.append(o.spEl = el('span', 'op-spark'), o.chEl);
     main.append(h1, o.subEl = el('div', 'op-sub'), row);
@@ -389,7 +390,11 @@
   }
 
   // ================= moods and gear (drawn over the base critter) =================
-  const STAGES = [['recon', 'R'], ['scan', 'S'], ['auth', 'A'], ['exploit', 'X'], ['pop', 'P'], ['solve', '★']];
+  // Kill chain lights. Without the SIEM they are local heuristics; on NG-SIEM each light is one of
+  // the real "Blackwall CTF" correlation rules, in attack order, lit only when that rule fires.
+  let STAGES = [['recon', 'R'], ['scan', 'S'], ['auth', 'A'], ['exploit', 'X'], ['pop', 'P'], ['solve', '\u2605']];
+  const RULE_STAGES = [['r:gate', 'G', /invite|gate/i], ['r:disc', 'D', /discovery|forced brows/i], ['r:nosql', 'N', /nosql/i], ['r:vault', 'V', /dead-drop|vault|idor/i],
+    ['r:backup', 'B', /backup|exfil/i], ['r:login', 'L', /login/i], ['r:console', 'O', /console/i], ['r:rce', 'X', /probe|rce|command/i], ['r:other', '+', /$^/], ['solve', '\u2605', /$^/]];
   function dress(o, mood) {
     if (o.mood === mood) return;
     o.mood = mood;
@@ -419,6 +424,7 @@
       `score   heat ${Math.round(o.heat)} | ${o.req} req | ${o.scan} scan | ${o.xpl} xpl | ${o.pop} pop | ${o.solves} flag`,
       `badges  ${o.badges.join(' ') || 'none yet'}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
       `tricks  ${[...o.tagc].map(([t, n]) => `${t} x${n}`).join(', ') || 'none yet'}`,
+      ...(STAGES === RULE_STAGES ? [`rules   ${[...o.rules].map(([t, n]) => `${t} x${n}`).join('; ') || 'none fired yet'}`] : []),
       '', '-- recent --', ...(o.log.length ? o.log.map(([ts, t, n]) => `${hhmmss(ts)}  ${t}${n > 1 ? ' x' + n : ''}`) : ['nothing notable. yet.']),
     ].join('\n');
   }
@@ -528,6 +534,22 @@
     quip(s.first ? 'blood' : 'solve', { op: user, x: chal }, true); snd('solve'); rain.surge(C.cream, 3500);
   }
 
+  // Real NG-SIEM correlation-rule hits. They trail the traffic by the rule's schedule (5 to 15 min).
+  function onRule(r, live) {
+    if (seen.has('u' + r.id)) return;
+    seen.add('u' + r.id);
+    // ip-only hits (rules that group by source.ip) go to the diver already seen on that ip
+    const o = ops.get(r.player) || (!r.player && [...ops.values()].find((p) => p.ip === r.ip)) || getOp({ player: r.player, ip: r.ip });
+    const name = String(r.rule).slice(0, 60);
+    const stage = RULE_STAGES.find(([, , re]) => re.test(name)) || RULE_STAGES[RULE_STAGES.length - 2];
+    o.chain.add(stage[0]); o.rules.set(name, (o.rules.get(name) || 0) + 1); o.heat += r.sev / 10;
+    note(o, r.ts, 'RULE: ' + name); stats.rule++; dirty = true;
+    if (!live || !once(`rule|${o.key}|${name}`, 60000)) return;
+    o.fresh = false; lastLive = Date.now();
+    stamp('rule fired', `${name} // ${o.handle}`, r.sev >= 70 ? C.red : C.amber, r.sev >= 70);
+    quip('rule', { op: o.handle, x: name }, true); snd('scan'); rain.surge(C.red, 2000);
+  }
+
   // ================= render (4Hz, only what changed) =================
   const SPARK = ' ▁▂▃▄▅▆▇█', bar = (f, n = 10) => '█'.repeat(Math.round(f * n)).padEnd(n, '░');
   function render() {
@@ -600,13 +622,14 @@
   const es = new EventSource('/events');
   const setLink = (ok, msg) => { const n = $('#link'); n.textContent = ok ? 'LINK UP' : 'LINK LOST'; n.title = msg || ''; n.classList.toggle('bad', !ok); if (!ok && msg) ed('link trouble: ' + msg, true); };
   es.addEventListener('hello', (e) => {
-    const h = JSON.parse(e.data); names = h.names || {}; spoiler = !!h.spoilerSafe; settleAt = performance.now() + 4000;
+    const h = JSON.parse(e.data); names = h.names || {}; spoiler = !!h.spoilerSafe; if (h.rules && !ops.size) STAGES = RULE_STAGES; settleAt = performance.now() + 4000;
     const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source === 'replay' ? 'REPLAY' : h.source.toUpperCase() + ' LIVE' + (h.spoilerSafe ? ' · SPOILER-SAFE' : ''); s.classList.toggle('live', h.source !== 'mock' && h.source !== 'replay');
     setLink(h.status.ok, h.status.msg);
     ready = false; setTimeout(() => { ready = true; }, 600); // backlog arrives first: count it, do not animate it
     if (h.status.ok) ed(h.source === 'mock' ? 'simulation mode! fake divers, real vibes.' : 'jacked into the SIEM. Ed is watching~', true);
   });
   es.addEventListener('ev', (e) => onEvent(JSON.parse(e.data), ready));
+  es.addEventListener('rule', (e) => { const r = JSON.parse(e.data); onRule(r, ready && !r.old); });
   es.addEventListener('solve', (e) => { const s = JSON.parse(e.data); onSolve(s, ready && !s.old); });
   es.addEventListener('status', (e) => { const s = JSON.parse(e.data); setLink(s.ok, s.msg); });
   es.onerror = () => setLink(false, 'adapter unreachable, retrying');

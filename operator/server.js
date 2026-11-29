@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createPipeline } from './lib/normalize.js';
+import { createPipeline, playerOf } from './lib/normalize.js';
 import { startMock } from './lib/mock.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -32,13 +32,14 @@ const backlog = [];
 let lastStatus = { ok: true, msg: 'starting' };
 const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
 const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE, scanRate: env.SCAN_RATE || '20/5' });
-const solves = [];
+const solves = [], ruleHits = [];
+const RULES_ON = SOURCE === 'ngsiem' && !/^(0|false|no)$/i.test(env.RULES || '');
 // Recordings hold player IPs and request paths: keep them out of git (*.rec.jsonl is ignored).
 const rec = env.RECORD_FILE && SOURCE !== 'replay' ? fs.createWriteStream(path.resolve(dir, env.RECORD_FILE), { flags: 'a' }) : null;
-function emit(type, d) { // type: 'ev' (access event) | 'solve' (flag captured)
-  const log = type === 'ev' ? backlog : solves;
+function emit(type, d) { // 'ev' (access event) | 'solve' (flag captured) | 'rule' (correlation rule hit)
+  const [log, cap] = type === 'ev' ? [backlog, 400] : type === 'solve' ? [solves, 60] : [ruleHits, 300];
   log.push(d);
-  if (log.length > (type === 'ev' ? 400 : 60)) log.shift();
+  if (log.length > cap) log.shift();
   rec?.write(JSON.stringify({ t: type, at: Date.now(), d }) + '\n');
   for (const c of clients) send(c, type, d);
 }
@@ -67,53 +68,91 @@ function lineFeeder() { // chunk stream -> JSON lines (tolerates a docker-logs p
 }
 
 // ---- sources --------------------------------------------------------------------------------
-async function ngsiem() {
-  const base = (env.FALCON_BASE_URL || 'https://api.us-2.crowdstrike.com').replace(/\/$/, '');
-  const url = env.NGSIEM_URL || `${base}/humio/api/v1/repositories/${env.NGSIEM_REPO || 'search-all'}/queryjobs`;
-  const pollMs = Number(env.NGSIEM_POLL_MS || 4000);
-  const lookback = Number(env.NGSIEM_LOOKBACK_S || 120); // must exceed ingest lag or events are missed
-  // shortcut: polls a rolling window and keeps the newest N, so a scanner flood is sampled, not
-  // complete. Upgrade to an isLive query job if the feed must be lossless.
-  const queryString = `${env.NGSIEM_QUERY || '#Vendor="traefik" #event.dataset="traefik.access"'} | tail(${Number(env.NGSIEM_LIMIT || 1000)})`;
-  if (!env.NGSIEM_TOKEN && !(env.FALCON_CLIENT_ID && env.FALCON_CLIENT_SECRET)) {
-    return status(false, 'ngsiem needs FALCON_CLIENT_ID + FALCON_CLIENT_SECRET (or NGSIEM_TOKEN) in .env');
-  }
-  let token, exp = 0;
-  const auth = async () => {
-    if (env.NGSIEM_TOKEN) return env.NGSIEM_TOKEN;
-    if (Date.now() < exp) return token;
-    const r = await fetch(`${base}/oauth2/token`, {
+// Falcon API plumbing shared by the event poller and the rule-hit poller.
+const FALCON = (env.FALCON_BASE_URL || 'https://api.us-2.crowdstrike.com').replace(/\/$/, '');
+const QUERY_URL = env.NGSIEM_URL || `${FALCON}/humio/api/v1/repositories/${env.NGSIEM_REPO || 'search-all'}/queryjobs`;
+const hasFalcon = () => !!(env.NGSIEM_TOKEN || (env.FALCON_CLIENT_ID && env.FALCON_CLIENT_SECRET));
+let token, tokenExp = 0;
+async function falconHeaders() {
+  if (!env.NGSIEM_TOKEN && Date.now() >= tokenExp) {
+    const r = await fetch(`${FALCON}/oauth2/token`, {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: env.FALCON_CLIENT_ID, client_secret: env.FALCON_CLIENT_SECRET }),
     });
     if (!r.ok) throw new Error(`oauth2/token HTTP ${r.status}`);
     const j = await r.json();
-    token = j.access_token; exp = Date.now() + (j.expires_in - 60) * 1000;
-    return token;
-  };
+    token = j.access_token; tokenExp = Date.now() + (j.expires_in - 60) * 1000;
+  }
+  return { authorization: `Bearer ${env.NGSIEM_TOKEN || token}`, 'content-type': 'application/json', accept: 'application/json' };
+}
+async function search(queryString, start) { // one finished query job -> its events
+  const h = await falconHeaders();
+  const r = await fetch(QUERY_URL, { method: 'POST', headers: h, body: JSON.stringify({ queryString, start, end: 'now', isLive: false }) });
+  if (!r.ok) throw new Error(`queryjobs HTTP ${r.status}`);
+  const { id } = await r.json();
+  for (let i = 0; i < 60; i++) {
+    const g = await fetch(`${QUERY_URL}/${id}`, { headers: h });
+    if (!g.ok) throw new Error(`queryjob poll HTTP ${g.status}`);
+    const job = await g.json();
+    if (job.done) return job.events || [];
+    await sleep(300);
+  }
+  fetch(`${QUERY_URL}/${id}`, { method: 'DELETE', headers: h }).catch(() => {});
+  throw new Error('query job timed out');
+}
+
+async function ngsiem() {
+  const pollMs = Number(env.NGSIEM_POLL_MS || 4000);
+  const lookback = Number(env.NGSIEM_LOOKBACK_S || 120); // must exceed ingest lag or events are missed
+  // shortcut: polls a rolling window and keeps the newest N, so a scanner flood is sampled, not
+  // complete. Upgrade to an isLive query job if the feed must be lossless.
+  const queryString = `${env.NGSIEM_QUERY || '#Vendor="traefik" #event.dataset="traefik.access"'} | tail(${Number(env.NGSIEM_LIMIT || 1000)})`;
+  if (!hasFalcon()) return status(false, 'ngsiem needs FALCON_CLIENT_ID + FALCON_CLIENT_SECRET (or NGSIEM_TOKEN) in .env');
   const seen = new Set();
   for (;;) {
     try {
-      const h = { authorization: `Bearer ${await auth()}`, 'content-type': 'application/json', accept: 'application/json' };
-      const r = await fetch(url, { method: 'POST', headers: h, body: JSON.stringify({ queryString, start: `${lookback}s`, end: 'now', isLive: false }) });
-      if (!r.ok) throw new Error(`queryjobs HTTP ${r.status}`);
-      const { id } = await r.json();
-      let job;
-      for (let i = 0; i < 40; i++) {
-        const g = await fetch(`${url}/${id}`, { headers: h });
-        if (!g.ok) throw new Error(`queryjob poll HTTP ${g.status}`);
-        job = await g.json();
-        if (job.done) break;
-        await sleep(300);
-      }
-      if (!job?.done) { fetch(`${url}/${id}`, { method: 'DELETE', headers: h }).catch(() => {}); throw new Error('query job timed out'); }
-      const fresh = (job.events || []).filter((e) => e['@id'] && !seen.has(e['@id']));
+      const fresh = (await search(queryString, `${lookback}s`)).filter((e) => e['@id'] && !seen.has(e['@id']));
       fresh.sort((a, b) => Number(a['@timestamp']) - Number(b['@timestamp']));
       for (const e of fresh) { seen.add(e['@id']); push(e); }
       if (seen.size > 20000) { let n = 10000; for (const k of seen) { seen.delete(k); if (!--n) break; } }
       status(true, 'NG-SIEM link up');
     } catch (e) { status(false, e.message); }
     await sleep(pollMs);
+  }
+}
+
+// Real NG-SIEM correlation-rule hits. Each run of a rule writes one trigger event (rule.name,
+// severity) and its matched access events into xdr_indicatorsrepo, joined by Ngsiem.detection.id.
+// The match events carry the player's host, which is how a hit gets pinned on a diver. Rules run
+// on their own 5 to 15 minute schedules, so a hit trails the traffic that caused it.
+async function rules() {
+  const prefix = env.RULE_PREFIX ?? 'Blackwall CTF - ';
+  const q = '#repo="xdr_indicatorsrepo" Ngsiem.event.type=/^ngsiem-rule-(trigger|match)-event$/ | tail(2000)';
+  const dets = new Map(), done = new Set();
+  let primed = false;
+  for (;;) {
+    try {
+      const rows = await search(q, env.RULES_LOOKBACK || '30m');
+      for (const e of rows) {
+        if (e['Ngsiem.event.type'] !== 'ngsiem-rule-trigger-event' || !String(e['rule.name'] || '').startsWith(prefix)) continue;
+        dets.set(e['Ngsiem.detection.id'], { rule: e['rule.name'].slice(prefix.length, prefix.length + 60), sev: Number(e['event.severity']) || 0, ts: Number(e['@timestamp']) || Date.now() });
+      }
+      for (const e of rows) {
+        const d = dets.get(e['Ngsiem.detection.id']);
+        if (!d || e['Ngsiem.event.type'] !== 'ngsiem-rule-match-event') continue;
+        const ip = String(e['client.ip'] || e['source.ip'] || '');
+        const player = playerOf(String(e['url.domain'] || '')) || ingest.whois(ip);
+        const id = `${e['Ngsiem.detection.id']}|${player || ip}`;
+        if ((!player && !ip) || done.has(id)) continue;
+        done.add(id);
+        emit('rule', { id, ts: d.ts, rule: d.rule, sev: d.sev, player, ip, old: !primed });
+      }
+      if (dets.size > 5000) dets.clear();
+      if (done.size > 20000) done.clear();
+      if (!primed) console.log(`[rules] ok: watching "${prefix}*" correlation rules (${done.size} hits in the window)`);
+      primed = true;
+    } catch (e) { console.error(`[rules] ERROR: ${e.message}`); }
+    await sleep(Number(env.RULES_POLL_MS || 20000));
   }
 }
 
@@ -157,7 +196,7 @@ async function replay() {
   for (let n = 0; ; n++) {
     const i = n % rows.length, r = rows[i];
     await sleep(i ? Math.min(Math.max(r.at - rows[i - 1].at, 0) / speed, 2000) : 1500); // pause at each loop
-    emit(r.t === 'solve' ? 'solve' : 'ev', { ...r.d, id: `r${n}`, ts: Date.now() });
+    emit(r.t === 'solve' || r.t === 'rule' ? r.t : 'ev', { ...r.d, id: `r${n}`, ts: Date.now() });
   }
 }
 
@@ -201,9 +240,10 @@ http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   if (p === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-    send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, names: loadNames(), status: lastStatus });
+    send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, rules: RULES_ON, names: loadNames(), status: lastStatus });
     for (const ev of backlog) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
+    for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
@@ -215,7 +255,7 @@ http.createServer((req, res) => {
 }).listen(PORT, HOST, () => console.log(`Blackwall Operator [${SOURCE}] -> http://${HOST}:${PORT}`));
 setInterval(() => { for (const c of clients) c.write(': hb\n\n'); }, 20000);
 
-if (SOURCE === 'ngsiem') ngsiem();
+if (SOURCE === 'ngsiem') { ngsiem(); if (RULES_ON && hasFalcon()) rules(); }
 else if (SOURCE === 'tail') tail();
 else if (SOURCE === 'replay') replay();
 else { startMock(push, (s) => emit('solve', s)); status(true, 'simulation'); }

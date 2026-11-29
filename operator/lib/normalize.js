@@ -20,6 +20,8 @@ const SIGS = [
   ['sensitive-path', /^\/(\.env|\.git|sysop|admin|backup|server-status|actuator)/i, 'p'],
 ];
 
+export const playerOf = (host) => ((host.match(UUID) || host.match(PID) || [])[1] || '').toLowerCase() || null;
+
 const first = (e, ...keys) => {
   for (const k of keys) if (e[k] !== undefined && e[k] !== null && e[k] !== '' && e[k] !== '-') return e[k];
 };
@@ -37,7 +39,7 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
   const health = new Map();
   let seq = 0;
 
-  return function ingest(e) {
+  function ingest(e) {
     const method = first(e, 'http.request.method', 'RequestMethod');
     const status = num(first(e, 'http.response.status_code', 'DownstreamStatus'));
     if (!method || !Number.isFinite(status)) return null; // Traefik error-log lines, junk
@@ -116,5 +118,7 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
       query: query.slice(0, 200), status, origin: origin ?? null, tool, tags, kind, flip,
       challenge: first(e, 'ctf.challenge') || null, service: service.replace(/@.*/, ''),
     };
-  };
+  }
+  ingest.whois = (ip) => ipPlayer.get(ip) || null; // for rule hits that only carry an ip
+  return ingest;
 }
