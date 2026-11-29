@@ -344,6 +344,36 @@ async function refreshQuotes() {
 }
 if (TICKERS.length) { refreshQuotes(); setInterval(refreshQuotes, 300000); }
 
+// ---- news ticker ----------------------------------------------------------------------------------
+// Real security headlines for the footer: titles only, from public RSS feeds, every 15 minutes.
+// NEWS_FEEDS= (empty) makes no outside calls. Titles are untrusted text; the page only ever sets
+// them through textContent.
+const FEEDS = (env.NEWS_FEEDS ?? 'https://feeds.feedburner.com/TheHackersNews,https://krebsonsecurity.com/feed/,https://www.darkreading.com/rss.xml,https://therecord.media/feed')
+  .split(',').map((x) => x.trim()).filter((x) => /^https:\/\//.test(x)).slice(0, 8);
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const untag = (t) => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]*>/g, '')
+  .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => (e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e.toLowerCase()] ?? m))
+  .replace(/\s+/g, ' ').trim();
+let news = [];
+async function refreshNews() {
+  const out = [];
+  for (const url of FEEDS) {
+    try {
+      const xml = await (await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) })).text();
+      const src = new URL(url).hostname.replace(/^(www|feeds)\./, '').replace(/^feedburner\.com$/, 'thehackernews.com');
+      let n = 0;
+      for (const m of xml.matchAll(/<item[\s>][\s\S]*?<title>([\s\S]*?)<\/title>/g)) {
+        let t = ''; try { t = untag(m[1]).slice(0, 150); } catch { /* bad character reference */ }
+        if (t) { out.push({ t, src }); if (++n >= 6) break; }
+      }
+    } catch { /* one feed down must not blank the rest */ }
+  }
+  if (!out.length) return;
+  news = out;
+  for (const c of clients) send(c, 'news', news);
+}
+if (FEEDS.length) { refreshNews(); setInterval(refreshNews, 900000); }
+
 // ---- http -----------------------------------------------------------------------------------
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 // Optional shared password (HTTP Basic, any user name). The browser asks once and reuses it for the event stream.
@@ -370,7 +400,7 @@ http.createServer((req, res) => {
     for (const ev of backlog) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
     for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
-    send(res, 'synced', {}); send(res, 'health', health()); if (quotes.length) send(res, 'ticker', quotes);
+    send(res, 'synced', {}); send(res, 'health', health()); if (quotes.length) send(res, 'ticker', quotes); if (news.length) send(res, 'news', news);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;

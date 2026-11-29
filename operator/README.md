@@ -88,6 +88,11 @@ fall back to system monospace offline.
   walk the CTF pushes around: NetWatch (`NWAT`) sinks on landed exploits and pops and recovers on
   rule hits, Trauma Team (`TRMA`) rallies when a box goes down, Arasaka (`ARSK`) drops on every
   flag. Hover to pause. Not financial information.
+- **News ticker** (above the stock ticker): three kinds of headline share one strip. Real security
+  headlines carry their source and come from the RSS feeds in `NEWS_FEEDS` (titles only, every 15
+  minutes; empty means no outside calls). `NIGHT CITY` items are fiction written for this
+  dashboard. `BREAKING` items are the latest milestones from this CTF (flags, landed exploits,
+  pops, rule hits). Hover to pause.
 - **`ed <question>`**: `ed who is winning`, `ed who is stuck`, `ed who uses ai`, `ed flags`,
   `ed boxes`, `ed who is loud`, `ed who is quiet`, or `ed <diver name>`. Keyword matching over
   the live state, not a language model.

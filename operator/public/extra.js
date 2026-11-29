@@ -83,6 +83,49 @@
   }, 2500);
   buildTicker();
 
+  // ================= news ticker =================
+  // Three kinds of headline share the strip: real ones (with their source), Night City filler written
+  // for this dashboard, and BREAKING lines made from what divers just did.
+  const FILLER = [
+    'Arasaka denies its ICE was breached, says the smoke is "scheduled maintenance"',
+    'NetWatch urges citizens to stop clicking things, any things',
+    'Militech unveils firewall that also files a restraining order',
+    'Trauma Team adds platinum tier for netrunners who forgot to hydrate',
+    'Kang Tao recalls smart lock that opened for anyone who asked nicely',
+    'Night Corp says the Blackwall is fine, asks everyone to stop looking at it',
+    'Local ripperdoc offers two-for-one on neural ports, no questions, no refunds',
+    'Biotechnica patents a tomato, then sues a salad',
+    'Weather: acid rain easing to regular rain by evening, chrome may pit',
+    'City council votes to rename traffic "a distributed denial of service"',
+    'Zetatech intern pushes to prod on a Friday, markets hold their breath',
+    'Petrochem reassures public that the river was always that colour',
+  ];
+  let headlines = [], breaking = [], newsDirty = true;
+  on('news', (n) => { headlines = n; newsDirty = false; buildNews(); }); // feeds refresh every 15 min: show them right away
+  on('moment', (m) => { // restored history counts too, so the strip is not empty after a restart
+    breaking.push(`${m.o.handle}: ${m.title}`); if (breaking.length > 6) breaking.shift();
+    newsDirty = true;
+  });
+  function buildNews() {
+    const items = [], fill = [...FILLER].sort(() => Math.random() - 0.5), brk = [...breaking].reverse();
+    const real = [...headlines].sort(() => Math.random() - 0.5).slice(0, 14);
+    real.forEach((h, i) => {
+      items.push(['real', h.t, h.src]);
+      if (i % 2 === 1 && brk.length) items.push(['brk', brk.shift(), 'BREAKING']);
+      if (i % 3 === 2 && fill.length) items.push(['fake', fill.shift(), 'NIGHT CITY']);
+    });
+    for (const b of brk) items.push(['brk', b, 'BREAKING']);
+    for (const f of fill.slice(0, real.length ? 2 : 8)) items.push(['fake', f, 'NIGHT CITY']);
+    const half = () => items.map(([k, t, src]) => { const n = el('span', 'nw nw-' + k); n.append(el('i', '', src), el('span', '', t)); return n; });
+    const run = $('#newsRun');
+    run.replaceChildren(...half(), ...half());
+    run.style.animationDuration = `${Math.max(40, items.reduce((a, [, t]) => a + t.length + 14, 0) * 0.16)}s`;
+  }
+  setInterval(() => { // rebuilding restarts the scroll, so do it at most once a minute
+    $('#news').hidden = !cfg.news;
+    if (cfg.news && newsDirty && window.BW.once('news-build', 60000)) { newsDirty = false; buildNews(); }
+  }, 2000);
+
   // ================= debrief export =================
   const list = (s) => [...s].join(', ');
   const rowOf = (o, i) => ({

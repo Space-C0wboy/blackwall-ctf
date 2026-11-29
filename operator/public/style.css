@@ -314,6 +314,15 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .tk .up { color: var(--green); } .tk .dn { color: var(--red); }
 @media (prefers-reduced-motion: reduce) { .tick-run { animation: none; } }
 
+.news { display: flex; align-items: baseline; gap: .8rem; }
+.news-tag { flex: none; font: 1.1rem/1 var(--pix); letter-spacing: .12em; color: #041006; background: var(--tomato); padding: .08rem .5rem; }
+.news .tick-run { gap: 3rem; padding-right: 3rem; }
+.nw { display: inline-flex; gap: .6em; align-items: baseline; }
+.nw i { font-style: normal; font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); border: 1px solid currentColor; padding: 0 .35em; }
+.nw span { color: var(--txt); }
+.nw-fake i { color: var(--tomato); } .nw-fake span { color: var(--cream); }
+.nw-brk i { color: #041006; background: var(--red); border-color: var(--red); } .nw-brk span { color: var(--amber); }
+
 @media (max-width: 1100px) {
   html, body { overflow: auto; }
   .shell { height: auto; } .top, main, .bottom { grid-template-columns: 1fr; }
