@@ -245,6 +245,7 @@
       ['timeline', 'Timeline', 'the history strip along the bottom'],
       ['ticker', 'Stock ticker', 'real security stocks mixed with Night City megacorps, along the bottom'],
       ['news', 'News ticker', 'real security headlines, Night City filler and live CTF breaking news'],
+      ['scores', 'Football scores', 'college football scoreboard strip, live on Saturdays'],
       ['health', 'Health strip', 'feed, SIEM poll, rules and journal status in the footer'],
       ['stuck', 'Stuck hints', 'STUCK badge and a nudge from Ed after 20 min with no progress'],
       ['projector', 'Projector mode', 'hide queries, tricks and rule names for the room (reloads the page)'],

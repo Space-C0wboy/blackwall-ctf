@@ -93,6 +93,10 @@ fall back to system monospace offline.
   minutes; empty means no outside calls). `NIGHT CITY` items are fiction written for this
   dashboard. `BREAKING` items are the latest milestones from this CTF (flags, landed exploits,
   pops, rule hits). Hover to pause.
+- **Football scores** (the `GRIDIRON` strip): college football from ESPN's public scoreboard,
+  refreshed every 90 seconds. Shows games with a ranked team or one of `CFB_FAVORITES` (default
+  `ALA,AUB,UAB`); live games come first with a blinking tag, favorites are highlighted, winners
+  turn green. `CFB=0` turns it off and makes no outside calls.
 - **`ed <question>`**: `ed who is winning`, `ed who is stuck`, `ed who uses ai`, `ed flags`,
   `ed boxes`, `ed who is loud`, `ed who is quiet`, or `ed <diver name>`. Keyword matching over
   the live state, not a language model.

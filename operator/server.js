@@ -374,6 +374,30 @@ async function refreshNews() {
 }
 if (FEEDS.length) { refreshNews(); setInterval(refreshNews, 900000); }
 
+// ---- college football scores (it is a Saturday CTF, after all) ---------------------------------------
+// One request every 90 seconds to ESPN's public scoreboard. Shows games with a ranked team or one of
+// CFB_FAVORITES. shortcut: the endpoint is unofficial and unkeyed; if it changes, the strip hides itself.
+// CFB= (empty) or CFB=0 makes no outside calls.
+const CFB_ON = !/^(|0|false|no)$/i.test(env.CFB ?? '1');
+const FAVS = new Set((env.CFB_FAVORITES ?? 'ALA,AUB,UAB').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
+let games = [];
+async function refreshGames() {
+  try {
+    const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?groups=80&limit=200', { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(12000) });
+    const all = ((await r.json()).events || []).map((e) => {
+      const c = e.competitions[0], side = (w) => c.competitors.find((t) => t.homeAway === w) || {};
+      const team = (t) => ({ n: String(t.team?.abbreviation || '?').slice(0, 6), s: Number(t.score) || 0, r: t.curatedRank?.current <= 25 ? t.curatedRank.current : 0, w: !!t.winner });
+      const a = team(side('away')), h = team(side('home'));
+      return { a, h, st: String(c.status?.type?.state || 'pre'), d: String(c.status?.type?.shortDetail || '').slice(0, 26), at: Date.parse(e.date) || 0, fav: FAVS.has(a.n) || FAVS.has(h.n) };
+    });
+    const pick = all.filter((g) => g.fav || g.a.r || g.h.r);
+    const order = { in: 0, pre: 1, post: 2 };
+    games = (pick.length >= 6 ? pick : all).sort((x, y) => (order[x.st] ?? 1) - (order[y.st] ?? 1) || y.fav - x.fav || x.at - y.at).slice(0, 40);
+    for (const c of clients) send(c, 'games', games);
+  } catch { /* keep showing the last good board */ }
+}
+if (CFB_ON) { refreshGames(); setInterval(refreshGames, 90000); }
+
 // ---- http -----------------------------------------------------------------------------------
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 // Optional shared password (HTTP Basic, any user name). The browser asks once and reuses it for the event stream.
@@ -400,7 +424,7 @@ http.createServer((req, res) => {
     for (const ev of backlog) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
     for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
-    send(res, 'synced', {}); send(res, 'health', health()); if (quotes.length) send(res, 'ticker', quotes); if (news.length) send(res, 'news', news);
+    send(res, 'synced', {}); send(res, 'health', health()); if (quotes.length) send(res, 'ticker', quotes); if (news.length) send(res, 'news', news); if (games.length) send(res, 'games', games);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;

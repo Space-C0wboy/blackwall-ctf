@@ -126,6 +126,33 @@
     if (cfg.news && newsDirty && window.BW.once('news-build', 60000)) { newsDirty = false; buildNews(); }
   }, 2000);
 
+  // ================= college football scores =================
+  let board = [], gcells = new Map();
+  const gkey = (g) => `${g.a.n}@${g.h.n}`;
+  function paintGames() {
+    for (const g of board) for (const [tag, as, hs, an, hn] of gcells.get(gkey(g)) || []) {
+      tag.textContent = g.d; tag.className = 'g-' + g.st;
+      as.textContent = g.st === 'pre' ? '' : g.a.s; hs.textContent = g.st === 'pre' ? '' : g.h.s;
+      an.classList.toggle('won', g.a.w); hn.classList.toggle('won', g.h.w);
+    }
+  }
+  function buildGames() {
+    gcells = new Map();
+    const side = (t) => { const n = el('span', 'tm'); if (t.r) n.append(el('small', '', '#' + t.r)); n.append(t.n); return n; };
+    const half = () => board.map((g) => {
+      const n = el('span', 'gm' + (g.fav ? ' fav' : '')), tag = el('i'), an = side(g.a), hn = side(g.h), as = el('b'), hs = el('b');
+      n.append(tag, an, as, el('u', '', g.st === 'pre' ? 'at' : '·'), hn, hs);
+      gcells.set(gkey(g), [...(gcells.get(gkey(g)) || []), [tag, as, hs, an, hn]]);
+      return n;
+    });
+    const run = $('#cfbRun');
+    run.replaceChildren(...half(), ...half());
+    run.style.animationDuration = `${Math.max(30, board.length * 5)}s`;
+    paintGames();
+  }
+  on('games', (g) => { const same = g.length === board.length && g.every((x, i) => gkey(x) === gkey(board[i]) && x.st === board[i].st); board = g; if (same) paintGames(); else buildGames(); });
+  setInterval(() => { $('#cfb').hidden = !cfg.scores || !board.length; }, 2000);
+
   // ================= debrief export =================
   const list = (s) => [...s].join(', ');
   const rowOf = (o, i) => ({

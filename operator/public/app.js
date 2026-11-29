@@ -12,7 +12,7 @@
 
   // ================= settings (persisted; the settings screen in fx.js edits these) =================
   const DEFAULTS = { sound: false, rain: true, packets: true, stamps: true, flares: true, edTalk: true, saver: true, hotPaths: true, rivalry: true, moods: true,
-    boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true, health: true, stuck: true, ticker: true, news: true, projector: false };
+    boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true, health: true, stuck: true, ticker: true, news: true, scores: true, projector: false };
   const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot'];
   const cfg = { ...DEFAULTS };
   if (calm) for (const k of CALM_OFF.concat('rain', 'packets')) cfg[k] = false; // reduced-motion starts quiet
@@ -862,6 +862,7 @@
   es.addEventListener('health', (e) => fire('health', JSON.parse(e.data)));
   es.addEventListener('ticker', (e) => fire('ticker', JSON.parse(e.data)));
   es.addEventListener('news', (e) => fire('news', JSON.parse(e.data)));
+  es.addEventListener('games', (e) => fire('games', JSON.parse(e.data)));
   es.addEventListener('status', (e) => { const s = JSON.parse(e.data); setLink(s.ok, s.msg); });
   es.onerror = () => setLink(false, 'adapter unreachable, retrying');
 })();
