@@ -196,14 +196,14 @@
   // ================= sticky notes =================
   // the first note is a real nudge for the first flag (the invite gate): the encoding and the theme, never the answer
   const NOTES = ['gate code:\nits just\nb64. so\nl33t.', 'DO NOT\nREBOOT\nact2', 'ask Lamp\n???', 'patch\ntuesday\n(which one)', 'call back\nNetWatch', 'wifi:\nblackwall\n-guest'];
-  const SPOTS = [[2, 27, -4], [12, 28, 3], [21, 26, -2], [5, 36, 5], [16, 36, -5], [10, 32, 2]] // the gap between the CTFD box and the shift log;
+  const SPOTS = [[35, 84, -4], [44, 85, 3], [53, 83, -2], [39, 77, 5], [48, 77, -5], [30, 78, 2]] // bottom middle, clear of the traffic; the back row peeks over the front;
   const stuck = [];
   let fallen = 0;
   function paintStickies() {
     const want = cfg.stickies ? clamp(2 + stage - fallen, 0, NOTES.length) : 0;
     while (stuck.length < want) {
       const i = stuck.length + fallen, n = el('pre', 'sticky', NOTES[i % NOTES.length]), [x, y, r] = SPOTS[i % SPOTS.length];
-      n.style.cssText = `left:${x}%;top:${y}%;--r:${r}deg`; arena.append(n); stuck.push(n);
+      n.style.cssText = `left:${x}%;top:${y}%;--r:${r}deg;z-index:${i % SPOTS.length < 3 ? 2 : 1}`; arena.append(n); stuck.push(n);
     }
     while (stuck.length > want) stuck.pop().remove();
   }
