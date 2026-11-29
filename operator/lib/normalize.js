@@ -134,7 +134,7 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
     return {
       id: String(e['@id'] || `${ts}-${++seq}`), ts, ip, player, act, box, method, host,
       path: (spoilerSafe ? path.split('/').slice(0, 3).join('/') : path).slice(0, 160),
-      query: query.slice(0, 200), status, origin: origin ?? null, tool, client, ai, tags, kind, flip,
+      query: query.slice(0, 200), status, origin: origin ?? null, tool, client, ai, ua: ua.slice(0, 200), tags, kind, flip,
       challenge: first(e, 'ctf.challenge') || null, service: service.replace(/@.*/, ''),
     };
   }

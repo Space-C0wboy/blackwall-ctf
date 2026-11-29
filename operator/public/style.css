@@ -145,6 +145,10 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .k-pop, .k-down { --kc: var(--red); background: rgba(255,43,62,.13); }
 .k-exploit .p { color: var(--magenta); opacity: 1; }
 .ln.dim { opacity: .16; }
+.ln { cursor: pointer; } .ln:hover, .ln:focus-visible { background: rgba(0,229,255,.1); outline: none; }
+.evd { width: min(52rem, 94vw); max-height: 90vh; overflow: auto; padding: 0 1.2rem 1rem; }
+.evd pre { margin: 0; font: .9rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--txt); user-select: text; }
+.evd-foot { color: var(--dim); font-size: .78rem; margin: .8rem 0 0; }
 @keyframes lnin { from { opacity: 0; transform: translateX(14px); filter: hue-rotate(90deg) } }
 
 /* ---- footer ------------------------------------------------------------------------------ */

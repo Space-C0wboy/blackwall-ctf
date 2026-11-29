@@ -472,7 +472,7 @@
     const ck = `${op.key}|${ev.kind}|${tag}|${ev.box}`;
     const text = ev.path + (ev.query ? '?' + ev.query : '');
     if (lastLn && lastLn.ck === ck && ev.ts - lastLn.ts < 2500 && lastLn.node.isConnected) { // collapse floods into one counting line
-      lastLn.n++; lastLn.ts = ev.ts; lastLn.p.textContent = text; lastLn.s.textContent = ev.status; lastLn.s.className = 's s' + String(ev.status)[0]; lastLn.x.textContent = '×' + lastLn.n;
+      lastLn.n++; lastLn.ts = ev.ts; lastLn.node._d.ev = ev; lastLn.p.textContent = text; lastLn.s.textContent = ev.status; lastLn.s.className = 's s' + String(ev.status)[0]; lastLn.x.textContent = '×' + lastLn.n;
       return;
     }
     const n = el('div', 'ln k-' + ev.kind); n.dataset.k = op.key;
@@ -480,11 +480,38 @@
     const who = el('span', 'who', op.handle); who.style.color = op.color;
     const p = el('span', 'p', text), s = el('span', 's s' + String(ev.status)[0], ev.status), x = el('span', 'x');
     n.append(el('span', 't', hhmmss(ev.ts)), who, el('span', 'm', ev.method.slice(0, 4)), p, s, el('span', 'tg', tag), x);
-    n.title = `${ev.ip}  ${ev.host}  ${ev.box}`;
+    n.title = `${ev.ip}  ${ev.host}  ${ev.box}  (click for detail)`; n.tabIndex = 0;
     feed.append(n);
     while (feed.children.length > 70) feed.firstChild.remove();
     lastLn = { ck, ts: ev.ts, node: n, p, s, x, n: 1 };
+    n._d = { ev, op, ln: lastLn };
   }
+
+  // Click (or Enter on) a feed line for everything known about that request.
+  const evModal = el('div', 'modal'), evWin = el('section', 'win evd'), evPre = el('pre');
+  evModal.hidden = true; evModal.setAttribute('role', 'dialog'); evModal.setAttribute('aria-modal', 'true'); evModal.setAttribute('aria-label', 'Event detail');
+  evWin.style.setProperty('--tab', C.cyan); evWin.append(el('h2', 'win-t', 'EVENT'), evPre, el('p', 'evd-foot', 'Esc or click outside to close'));
+  evModal.append(evWin); document.body.append(evModal);
+  let evBack = null;
+  const closeEv = () => { if (evModal.hidden) return; evModal.hidden = true; if (evBack && evBack.isConnected) evBack.focus(); };
+  function showEv(node) {
+    const { ev, op, ln } = node._d, row = (k, v) => (v === null || v === undefined || v === '' ? [] : [`${k.padEnd(9)}${v}`]);
+    evPre.textContent = [
+      ...row('time', `${new Date(ev.ts).toISOString()}  (${hhmmss(ev.ts)} local)`),
+      ...row('diver', `${op.handle}  [${op.key}]`), ...row('ip', ev.ip),
+      ...row('request', `${ev.method} ${ev.path}`), ...row('query', ev.query), ...row('host', ev.host),
+      ...row('status', `${ev.status}${ev.origin !== null && ev.origin !== ev.status ? `  (origin ${ev.origin})` : ''}`),
+      ...row('verdict', ev.kind.toUpperCase() + (ev.flip ? `  // box went ${ev.flip}` : '')), ...row('tricks', ev.tags.join(', ')),
+      ...row('tool', ev.tool), ...row('driver', ev.client), ...row('ai', ev.ai), ...row('agent', ev.ua),
+      ...row('box', `${ev.box}${ev.service ? `  (${ev.service})` : ''}`), ...row('act', ev.act), ...row('challenge', ev.challenge),
+      ...row('repeats', ln.n > 1 ? `x${ln.n} collapsed into this line; showing the last one` : ''), ...row('event id', ev.id),
+    ].join('\n');
+    evBack = node; evModal.hidden = false;
+  }
+  feed.addEventListener('click', (e) => { const n = e.target.closest('.ln'); if (n && n._d) showEv(n); });
+  feed.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target._d) showEv(e.target); });
+  evModal.addEventListener('click', (e) => { if (e.target === evModal) closeEv(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEv(); });
 
   // ================= moods and gear (drawn over the base critter) =================
   // Kill chain lights. Without the SIEM they are local heuristics; on NG-SIEM each light is one of
