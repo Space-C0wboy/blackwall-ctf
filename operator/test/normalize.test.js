@@ -64,3 +64,11 @@ test('live shape: bw-p<id>-hub service becomes its own box; unrouted noise is ne
   const n = p(raw({ RequestHost: 'speed.cloudflare.com', DownstreamStatus: 404, OriginStatus: 0 }));
   assert.deepEqual([n.kind, n.flip, n.box], ['recon', null, 'wild']);
 });
+
+test('rate-based scanner: 20 404s inside 5s is a fuzzer even with a browser UA; slow 404s are not', () => {
+  const hit = (p, i, gapMs) => p(raw({ RequestPath: `/guess${i}.zip`, DownstreamStatus: 404, StartUTC: new Date(1795975262000 + i * gapMs).toISOString(), 'request_User-Agent': 'Mozilla/5.0' }));
+  const fast = createPipeline(), slow = createPipeline();
+  const f = Array.from({ length: 20 }, (_, i) => hit(fast, i, 100));
+  assert.deepEqual([f[18].tool, f[18].kind, f[19].tool, f[19].kind], [null, 'recon', 'fuzzer', 'scan']);
+  assert.equal(Array.from({ length: 40 }, (_, i) => hit(slow, i, 1000)).some((e) => e.tool), false);
+});

@@ -18,7 +18,8 @@ fall back to system monospace offline.
 - **Arena**: the boxes (HUB, ACT 1 to 3, unmapped hosts). Every request is a packet crossing the
   Blackwall from a diver to a box. ICE drains on exploit attempts and regrows.
 - **The Wire**: the live feed. Floods from one diver collapse into a single counting line.
-- **Stamps**: `SQLMAP DETECTED`, `NOSQLI ATTEMPT`, `NOSQLI LANDED?` (signature plus a non-error
+- **Stamps**: `SQLMAP DETECTED` (from the user agent), `FUZZER DETECTED` (20 or more 404s in 5
+  seconds from one player, whatever the user agent; tune with `SCAN_RATE`), `NOSQLI ATTEMPT`, `NOSQLI LANDED?` (signature plus a non-error
   answer; a hint, not proof).
 - **Flares**: the Bazaar's datamosh flare fires on `BOX POPPED` (origin 5xx) and `BOX DOWN`
   (origin flips from answering to 0/502/503/504). The matrix rain changes colour and speed too.

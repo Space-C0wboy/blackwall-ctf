@@ -29,7 +29,9 @@ const decode = (s) => {
   try { return decodeURIComponent(t); } catch { return t; }
 };
 
-export function createPipeline({ actMap = '', spoilerSafe = false } = {}) {
+export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '20/5' } = {}) {
+  const [rateN, rateS] = scanRate.split('/').map(Number); // N 404s within S seconds = a fuzzer, whatever the UA says
+  const misses = new Map();
   const acts = actMap.split(',').map((p) => p.split('=').map((s) => s.trim())).filter((p) => p[0] && p[1]);
   const ipPlayer = new Map(); // a player's hub/platform hits carry no player id: remember ip -> player
   const health = new Map();
@@ -83,6 +85,18 @@ export function createPipeline({ actMap = '', spoilerSafe = false } = {}) {
     else if (!isDown && was === 'down') flip = 'up';
     health.set(hk, isDown ? 'down' : 'up');
 
+    // Rate-based scanner: tools with a browser or custom UA still give themselves away by 404 volume.
+    // Uses event time, not wall time, because NG-SIEM delivers in batches.
+    const ts = Number(e['@timestamp']) || Date.parse(first(e, 'event.start', 'StartUTC', 'time') || '') || Date.now();
+    if (status === 404 && rateN > 0) {
+      const who = player || ip;
+      if (misses.size > 5000) misses.clear(); // keys come off the wire: never grow without bound
+      const w = (misses.get(who) || []).filter((t) => ts - t < rateS * 1000 && t <= ts);
+      w.push(ts);
+      misses.set(who, w.slice(-rateN));
+      if (!tool && w.length >= rateN) tool = 'fuzzer';
+    }
+
     let kind = 'ok';
     if (isDown) kind = 'down';
     else if (status >= 500) kind = 'pop';
@@ -96,7 +110,6 @@ export function createPipeline({ actMap = '', spoilerSafe = false } = {}) {
       tags.splice(0, tags.length, ...(tags.length ? ['exploit'] : []));
     }
 
-    const ts = Number(e['@timestamp']) || Date.parse(first(e, 'event.start', 'StartUTC', 'time') || '') || Date.now();
     return {
       id: String(e['@id'] || `${ts}-${++seq}`), ts, ip, player, act, box, method, host,
       path: (spoilerSafe ? path.split('/').slice(0, 3).join('/') : path).slice(0, 160),

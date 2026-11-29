@@ -28,7 +28,7 @@ const clients = new Set();
 const backlog = [];
 let lastStatus = { ok: true, msg: 'starting' };
 const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE });
+const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE, scanRate: env.SCAN_RATE || '20/5' });
 function push(raw) {
   const ev = ingest(raw);
   if (!ev) return;
