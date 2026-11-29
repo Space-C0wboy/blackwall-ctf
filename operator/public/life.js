@@ -196,7 +196,7 @@
   // ================= sticky notes =================
   // the first note is a real nudge for the first flag (the invite gate): the encoding and the theme, never the answer
   const NOTES = ['gate code:\nits just\nb64. so\nl33t.', 'DO NOT\nREBOOT\nact2', 'ask Lamp\n???', 'patch\ntuesday\n(which one)', 'call back\nNetWatch', 'wifi:\nblackwall\n-guest'];
-  const SPOTS = [[69, 78, -4], [80, 80, 3], [90, 76, -2], [74, 90, 5], [86, 91, -5], [95, 88, 2]];
+  const SPOTS = [[2, 27, -4], [12, 28, 3], [21, 26, -2], [5, 36, 5], [16, 36, -5], [10, 32, 2]] // the gap between the CTFD box and the shift log;
   const stuck = [];
   let fallen = 0;
   function paintStickies() {
