@@ -17,10 +17,11 @@ const HOST = env.HOST || '127.0.0.1'; // loopback unless you opt in: the feed sh
 const SPOILER_SAFE = /^(1|true|yes)$/i.test(env.SPOILER_SAFE || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let names = {};
-if (env.PLAYERS_FILE) {
-  try { names = JSON.parse(fs.readFileSync(path.resolve(dir, env.PLAYERS_FILE), 'utf8')); }
-  catch (e) { console.error(`PLAYERS_FILE unreadable: ${e.message}`); }
+// Handle map, re-read on every browser connect so an edit only needs a page refresh.
+const PLAYERS = path.resolve(dir, env.PLAYERS_FILE || 'players.json');
+function loadNames() {
+  try { return JSON.parse(fs.readFileSync(PLAYERS, 'utf8')); }
+  catch (e) { if (e.code !== 'ENOENT') console.error(`players file unreadable: ${e.message}`); return {}; }
 }
 
 // ---- fan-out --------------------------------------------------------------------------------
@@ -141,7 +142,7 @@ http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   if (p === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-    send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, names, status: lastStatus });
+    send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, names: loadNames(), status: lastStatus });
     for (const ev of backlog) send(res, 'ev', ev);
     clients.add(res);
     req.on('close', () => clients.delete(res));

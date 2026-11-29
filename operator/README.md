@@ -40,6 +40,12 @@ The normalizer takes parser fields when present (`client.ip`, `ctf.tool`, `ctf.p
 `traefik.origin.status`, ...) and otherwise derives them from the raw Traefik fields with the same
 rules as `custom-DC205-Traefik` v1.3.0. So it works today on v1.2.0, on v1.3.0, and on a raw tail.
 
+## Player handles
+
+Copy `players.example.json` to `players.json` (gitignored) and map player id (the `p...` label in
+the instance host) or client IP to a handle. Entries left blank keep their generated name. The
+file is re-read on every browser connect, so edit it and refresh the page.
+
 ## Known limits
 
 - NG-SIEM mode is verified against the live tenant (2026-11-28). Expect a few seconds of ingest
