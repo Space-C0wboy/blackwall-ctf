@@ -339,7 +339,8 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .gm.fav .tm { color: var(--tomato); font-weight: bold; } .gm.fav .tm.won { color: var(--green); }
 
 /* ---- operator life (life.js): Ed coming apart as the room wins -------------------------------------- */
-.life-line { display: flex; gap: 1.6rem; flex-wrap: wrap; margin-top: .2rem; min-height: 1.2em; }
+.edcol { display: grid; gap: .45rem; align-content: end; min-width: 0; }
+.life-line { display: grid; justify-items: end; gap: .1rem; font-size: .82rem; letter-spacing: .08em; color: var(--dim); white-space: nowrap; overflow: hidden; }
 .life-line [hidden] { display: none; }
 .mor { white-space: pre; color: var(--green); } .mor1 { color: var(--amber); } .mor2 { color: var(--tomato); } .mor3, .mor4 { color: var(--red); }
 #alerts.bad { color: var(--red); }
