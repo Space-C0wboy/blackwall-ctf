@@ -29,7 +29,10 @@ body::before { /* vignette so the rain falls into the dark */
 .shell { position: relative; z-index: 2; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; gap: 1.1rem; padding: 1rem 1.4rem .8rem; }
 
 /* ---- header ------------------------------------------------------------------------------ */
-.top { display: grid; grid-template-columns: auto 1fr minmax(18rem, 26vw); gap: 2rem; align-items: end; }
+.top { display: grid; grid-template-columns: auto 1fr minmax(18rem, 26vw); gap: .3rem 2rem; align-items: end; }
+/* one status line across the very top: where the feed comes from on the left, Ed's vitals and the controls on the right */
+.topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: .2rem 1.5rem; flex-wrap: wrap; }
+.topbar .sub { margin-top: 0; }
 .kana { font-family: var(--kana); color: var(--tomato); letter-spacing: .3em; font-size: .85rem; }
 h1 { margin: 0; font: 400 clamp(2.4rem, 4.2vw, 5rem)/.85 var(--pix); letter-spacing: .04em; white-space: nowrap; }
 .glitch { position: relative; color: var(--green); text-shadow: 0 0 12px rgba(57,255,20,.5); }
@@ -341,7 +344,7 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 /* ---- operator life (life.js): Ed coming apart as the room wins -------------------------------------- */
 .edbtns { display: flex; gap: .6rem; align-items: center; }
 .edcol { display: grid; gap: .45rem; align-content: end; min-width: 0; }
-.life-line { display: grid; justify-items: end; gap: .1rem; font-size: .82rem; letter-spacing: .08em; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.life-line { display: flex; align-items: center; gap: 1.2rem; font-size: .82rem; letter-spacing: .08em; color: var(--dim); white-space: nowrap; overflow: hidden; }
 .life-line [hidden] { display: none; }
 .mor { white-space: pre; color: var(--green); } .mor1 { color: var(--amber); } .mor2 { color: var(--tomato); } .mor3, .mor4 { color: var(--red); }
 #alerts.bad { color: var(--red); }
