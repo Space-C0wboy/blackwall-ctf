@@ -429,11 +429,9 @@ http.createServer((req, res) => {
   if (p === '/sim' && req.method === 'POST' && req.headers['x-sim']) {
     const n = Math.min(50, Math.max(1, Number(new URL(req.url, 'http://x').searchParams.get('n')) || 10));
     const who = [...new Set(backlog.slice(-3000).map((e) => e.player).filter(Boolean))];
-    if (!who.length) { res.writeHead(409).end('no divers seen yet
-'); return; }
+    if (!who.length) { res.writeHead(409).end('no divers seen yet'); return; }
     for (let i = 0; i < n; i++) setTimeout(() => { const d = { id: `sim-${Date.now()}-${i}`, ts: Date.now(), rule: `SIM caught in the act #${i + 1}`, sev: 50, player: who[i % who.length], ip: '' }; for (const c of clients) send(c, 'rule', d); }, i * 900);
-    res.writeHead(202).end(`simulating ${n} rule hits across ${who.length} divers
-`);
+    res.writeHead(202).end(`simulating ${n} rule hits across ${who.length} divers`);
     return;
   }
   if (p === '/events') {
