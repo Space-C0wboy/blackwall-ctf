@@ -27,7 +27,7 @@ It is one small Node server and a static page. There is no install step and noth
 
 > [!WARNING]
 > **This repo contains spoilers. Keep it private.**
-> [`PROGRESS.md`](PROGRESS.md) and [`commands.md`](commands.md) are solve notes with working payloads, and the dashboard ships deliberate hints for players (a sticky note and some of the fake headlines). Anyone with read access can see the answers.
+> The dashboard ships deliberate hints for players (a sticky note and some of the fake headlines), and they are readable in the source.
 
 ## ✨ Features
 
@@ -371,9 +371,7 @@ The browser side has no automated tests. It was checked by hand in simulation mo
 │   ├── test/                normaliser tests
 │   ├── .env.example         every setting, with comments
 │   └── players.example.json
-├── docs/images/             README screenshots (simulation mode)
-├── PROGRESS.md              solve notes for the CTF itself (spoilers)
-└── commands.md              scratch commands from playing it
+└── docs/images/             README screenshots (simulation mode)
 ```
 
 The four browser files talk to each other only through a small `window.BW` event bus that `app.js` owns.
