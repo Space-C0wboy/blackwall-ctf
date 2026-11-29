@@ -307,6 +307,7 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .tick[hidden] { display: none; }
 .tick-run { display: inline-flex; gap: 2.2rem; padding-right: 2.2rem; animation: tickRun 80s linear infinite; will-change: transform; }
 .tick:hover .tick-run { animation-play-state: paused; }
+.tick-clip .tick-run { vertical-align: top; }
 @keyframes tickRun { to { transform: translateX(-50%); } }
 .tk { display: inline-flex; gap: .5em; align-items: baseline; }
 .tk > span { color: var(--cream); letter-spacing: .1em; } .tk-f > span { color: var(--tomato); }
@@ -315,7 +316,10 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 @media (prefers-reduced-motion: reduce) { .tick-run { animation: none; } }
 
 .news { display: flex; align-items: baseline; gap: .8rem; }
-.news-tag { flex: none; font: 1.1rem/1 var(--pix); letter-spacing: .12em; color: #041006; background: var(--tomato); padding: .08rem .5rem; }
+/* the label is a fixed column; the scrolling text is clipped to its own box so it can never run under the label */
+.tick-clip { flex: 1; min-width: 0; overflow: hidden; }
+.mkt .news-tag { background: var(--cyan); } .mkt .tick-run { gap: 2.2rem; padding-right: 2.2rem; }
+.news-tag { flex: none; min-width: 6.6rem; text-align: center; font: 1.1rem/1 var(--pix); letter-spacing: .12em; color: #041006; background: var(--tomato); padding: .08rem .5rem; }
 .news .tick-run { gap: 3rem; padding-right: 3rem; }
 .nw { display: inline-flex; gap: .6em; align-items: baseline; }
 .nw i { font-style: normal; font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); border: 1px solid currentColor; padding: 0 .35em; }
