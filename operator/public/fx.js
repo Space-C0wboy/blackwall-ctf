@@ -268,6 +268,7 @@
       ['typos', 'Typos', 'Ed mistypes and loses the thread as morale drops'],
       ['alerts', 'Missed alerts', 'an unread-alerts counter Ed stops acknowledging'],
       ['edWindows', "Ed's other windows", 'noodle orders, solitaire and chats during quiet spells'],
+      ['tv', "Ed's TV", 'a muted YouTube playlist in a small window (loads from YouTube)'],
       ['afk', 'Away from keyboard', 'a "brb" note over Ed at bad moments'],
       ['wrongCalls', 'Wrong calls', 'Ed declares victory just before a flag lands'],
       ['desperate', 'Desperate measures', 'Ed types useless fixes into the console late on'],

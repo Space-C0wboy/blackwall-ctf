@@ -261,7 +261,7 @@ One **morale** value for the whole room drives it: the share of all challenges t
 
 | As morale drops | What you see |
 | :-- | :-- |
-| **Distracted** | Side windows pop open in quiet spells (a noodle order, solitaire, a chat with mom) and close after 8 seconds. A "brb" note covers his face at bad moments. An alerts counter shows how few he acknowledged |
+| **Distracted** | Side windows pop open in quiet spells (a noodle order, solitaire, a chat with mom) and close after 8 seconds. A small TV plays a muted YouTube playlist (the browser loads it from YouTube; switch it off in settings). A "brb" note covers his face at bad moments. An alerts counter shows how few he acknowledged |
 | **Sloppy** | He mistypes, backspaces and loses the thread. Sticky notes pile up. Coffee rings and noodle stains accumulate and never get cleaned. His handwritten shift log gets shorter and worse |
 | **Losing** | Every challenge the room solves leaves a crack in the Blackwall that never heals. He declares attacks blocked, then walks it back when the flag lands. Late on he types useless fixes into the console by himself |
 | **Broke** | His bank account starts at €$ 50,000. The first solve of each challenge takes a big bite, later solves are a darkweb resale, downtime costs him, and a rule hit pays a small bounty. Each diver's take shows on their card |

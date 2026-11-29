@@ -35,6 +35,7 @@
     ['...', 'there is nothing left to guard. Ed is guarding it anyway.'],
   ];
   function tick() {
+    paintTv();
     stress = Math.max(0, stress - 0.25);
     morale = clamp(Math.round(100 * (1 - progress()) - stress), 0, 100);
     const p = progress(), s = p >= 1 ? 4 : morale > 75 ? 0 : morale > 50 ? 1 : morale > 25 ? 2 : 3;
@@ -137,6 +138,21 @@
   }
   on('live', ({ ev, landed }) => { if (ev.kind !== 'ok') lastBusy = Date.now(); if (landed || ev.kind === 'pop' || ev.flip) slamShut(); });
   setInterval(() => { if (Date.now() - lastBusy > 40000 && Math.random() < 0.5) sideWindow(); if (!cfg.edWindows) slamShut(); }, 15000);
+
+  // ================= Ed's TV =================
+  // A muted playlist in a corner of the arena. #lifeArena ignores the pointer, so nobody can unmute it.
+  const TV_LIST = 'PLIarSQ-EQgeiozd5FlNTrTuKf03U8Q9i5';
+  let tv = null;
+  function paintTv() {
+    if (!cfg.tv === !tv) return;
+    if (tv) { tv.remove(); tv = null; return; }
+    tv = el('div', 'win tv'); tv.style.cssText = '--r:2deg;--tab:var(--amber)';
+    const f = el('iframe');
+    f.src = `https://www.youtube-nocookie.com/embed/videoseries?list=${TV_LIST}&autoplay=1&mute=1&controls=0&loop=1&playsinline=1`;
+    f.allow = 'autoplay'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.tabIndex = -1; f.title = "Ed's TV";
+    tv.append(el('h2', 'win-t', 'ED TV'), f);
+    arena.append(tv);
+  }
 
   // ================= away from keyboard =================
   const note = el('div', 'brb'); note.hidden = true; $('#edFace').append(note);

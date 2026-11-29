@@ -14,8 +14,8 @@
   const DEFAULTS = { sound: false, rain: true, packets: true, stamps: true, flares: true, edTalk: true, saver: true, hotPaths: true, rivalry: true, moods: true,
     boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true, health: true, stuck: true, ticker: true, news: true, scores: true,
     morale: true, edWindows: true, alerts: true, typos: true, afk: true, stains: true, stickies: true, shiftLog: true, wrongCalls: true, wallScars: true,
-    desperate: true, resignation: true, ads: true, street: true, bank: true, projector: false };
-  const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot', 'ads'];
+    desperate: true, resignation: true, ads: true, street: true, bank: true, tv: true, projector: false };
+  const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot', 'ads', 'tv'];
   const cfg = { ...DEFAULTS };
   if (calm) for (const k of CALM_OFF.concat('rain', 'packets')) cfg[k] = false; // reduced-motion starts quiet
   try {
