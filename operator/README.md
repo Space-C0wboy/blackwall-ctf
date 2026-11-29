@@ -115,7 +115,7 @@ Each piece has its own switch under OPERATOR LIFE on the settings screen:
 - **Missed alerts**: a header counter of alerts against how many Ed acknowledged. He keeps up at
   first, then stops.
 - **Ed's other windows**: a noodle order, solitaire, a chat with mom, a paused show. They open in
-  quiet spells and slam shut when an exploit lands.
+  quiet spells, close themselves after 8 seconds, and slam shut sooner if an exploit lands.
 - **Away from keyboard**: a "brb" note over Ed's face that outstays its five minutes.
 - **Wrong calls**: Ed declares an attack blocked, then has to walk it back when a flag lands.
 - **Desperate measures**: from `BARGAINING` on, Ed types useless fixes into the console by

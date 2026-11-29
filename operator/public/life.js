@@ -127,6 +127,7 @@
     n.style.cssText = `left:${rnd(30, 62).toFixed(0)}%;top:${rnd(6, 40).toFixed(0)}%;--r:${rnd(-3, 3).toFixed(1)}deg;--tab:var(--amber)`;
     n.append(el('h2', 'win-t', title), el('pre', '', body));
     arena.append(n); open.add(n);
+    setTimeout(() => { if (!open.delete(n)) return; n.classList.add('slam'); setTimeout(() => n.remove(), 260); }, 8000); // a glance, not a squatter: it covers real data
   }
   function slamShut() {
     if (!open.size) return;
