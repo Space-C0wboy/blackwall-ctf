@@ -262,6 +262,22 @@
       ['popups', 'Pop-up windows', 'WANTED posters and BUSTED mugshots'],
       ['boot', 'Boot sequence', 'the fake BIOS intro on page load'],
     ]],
+    ['OPERATOR LIFE', [
+      ['morale', 'Morale meter', 'Ed loses heart as the room solves challenges'],
+      ['typos', 'Typos', 'Ed mistypes and loses the thread as morale drops'],
+      ['alerts', 'Missed alerts', 'an unread-alerts counter Ed stops acknowledging'],
+      ['edWindows', "Ed's other windows", 'noodle orders, solitaire and chats during quiet spells'],
+      ['afk', 'Away from keyboard', 'a "brb" note over Ed at bad moments'],
+      ['wrongCalls', 'Wrong calls', 'Ed declares victory just before a flag lands'],
+      ['desperate', 'Desperate measures', 'Ed types useless fixes into the console late on'],
+      ['stickies', 'Sticky notes', 'passwords and warnings stuck to the screen'],
+      ['stains', 'Coffee and ramen', 'stains that pile up and never get cleaned'],
+      ['shiftLog', 'Shift log', 'a handwritten log that gets shorter and worse'],
+      ['wallScars', 'Wall scars', 'each challenge the room solves cracks the Blackwall for good'],
+      ['ads', 'Ad break-ins', 'megacorp ads that hijack a corner'],
+      ['street', 'Street noise', "notices from Ed's building in the news ticker"],
+      ['resignation', 'Resignation letter', 'types itself when the last challenge falls'],
+    ]],
   ];
   const modal = el('div', 'modal'), panel = el('section', 'win set'), checks = {};
   modal.hidden = true; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Settings');

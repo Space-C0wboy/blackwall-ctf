@@ -241,7 +241,7 @@ async function replay() {
 // busy in the 10 seconds before it belongs to that user. Two agreeing solves make a name.
 // shortcut: needs one solve pair per player and can be fooled if two players always solve in step;
 // players.json always wins, so a wrong guess is fixed by one line there.
-const votes = new Map(), autoNames = {};
+const votes = new Map(), autoNames = {}, room = { total: 0 };
 function nameVote(user, ts) {
   const who = new Set();
   for (let i = backlog.length - 1; i >= 0 && backlog[i].ts > ts - 10000; i--) {
@@ -267,6 +267,7 @@ async function ctfd() {
   const h = { authorization: `Token ${env.CTFD_TOKEN}`, 'content-type': 'application/json' };
   const seenIds = new Set(), solved = new Set();
   let page = 1, primed = false, admin = true;
+  let roomAt = 0;
   const get = async (u) => {
     const r = await fetch(base + u, { headers: h });
     if (!r.ok) { const e = new Error(`CTFd ${u.split('?')[0]} HTTP ${r.status}: ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120)}`); e.status = r.status; throw e; }
@@ -291,6 +292,11 @@ async function ctfd() {
   }
   for (;;) {
     try {
+      if (Date.now() - roomAt > 300000) { // how many challenges exist: the room's progress is solved / total
+        roomAt = Date.now();
+        const n = ((await get('/api/v1/challenges')).data || []).length;
+        if (n && n !== room.total) { room.total = n; for (const c of clients) send(c, 'room', room); }
+      }
       let rows;
       try { rows = admin ? await viaSubmissions() : await viaScoreboard(); }
       catch (e) {
@@ -399,7 +405,7 @@ async function refreshGames() {
 if (CFB_ON) { refreshGames(); setInterval(refreshGames, 90000); }
 
 // ---- http -----------------------------------------------------------------------------------
-const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/life.js': ['life.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 // Optional shared password (HTTP Basic, any user name). The browser asks once and reuses it for the event stream.
 // shortcut: no lockout on wrong guesses and the password crosses the network in the clear, so put TLS in front
 // (a tunnel or reverse proxy) before exposing this beyond a trusted LAN.
@@ -424,7 +430,7 @@ http.createServer((req, res) => {
     for (const ev of backlog) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
     for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
-    send(res, 'synced', {}); send(res, 'health', health()); if (quotes.length) send(res, 'ticker', quotes); if (news.length) send(res, 'news', news); if (games.length) send(res, 'games', games);
+    send(res, 'synced', {}); send(res, 'health', health()); send(res, 'room', room); if (quotes.length) send(res, 'ticker', quotes); if (news.length) send(res, 'news', news); if (games.length) send(res, 'games', games);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;

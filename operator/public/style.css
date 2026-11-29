@@ -338,6 +338,45 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .gm b { font-weight: normal; color: var(--cream); } .gm u { text-decoration: none; color: var(--dim); }
 .gm.fav .tm { color: var(--tomato); font-weight: bold; } .gm.fav .tm.won { color: var(--green); }
 
+/* ---- operator life (life.js): Ed coming apart as the room wins -------------------------------------- */
+.life-line { display: flex; gap: 1.6rem; flex-wrap: wrap; margin-top: .2rem; min-height: 1.2em; }
+.life-line [hidden] { display: none; }
+.mor { white-space: pre; color: var(--green); } .mor1 { color: var(--amber); } .mor2 { color: var(--tomato); } .mor3, .mor4 { color: var(--red); }
+#alerts.bad { color: var(--red); }
+.ed-face { position: relative; }
+.ed-face.mood1 canvas { filter: drop-shadow(0 0 10px rgba(255,176,0,.5)) saturate(.85); }
+.ed-face.mood2 canvas { filter: saturate(.6); rotate: -4deg; }
+.ed-face.mood3 canvas { filter: saturate(.3) brightness(.85); rotate: -9deg; translate: 0 4px; animation-duration: 2.4s; }
+.ed-face.mood4 canvas { filter: grayscale(1) brightness(.6); rotate: -14deg; translate: 0 8px; animation: none; }
+.brb { position: absolute; inset: -4% -6%; display: grid; place-items: center; white-space: pre; text-align: center; background: #ffe45c; color: #2a1c00; font: 700 1.5rem/1 Caveat, "Comic Sans MS", cursive; rotate: 5deg; box-shadow: 3px 4px 0 rgba(0,0,0,.5); }
+.brb[hidden] { display: none; }
+#lifeArena { position: absolute; inset: 0; pointer-events: none; }
+.side { position: absolute; width: 15.5rem; z-index: 3; padding-bottom: .5rem; opacity: .93; animation: popIn .25s steps(4) both; }
+.side pre { margin: 0; font: .8rem/1.35 var(--mono); color: var(--txt); white-space: pre; overflow: hidden; }
+.side.slam { animation: slam .25s steps(4) forwards; }
+@keyframes slam { to { scale: 1 .02; opacity: 0; } }
+.sticky { position: absolute; margin: 0; width: 5.6rem; min-height: 4.6rem; padding: .45rem .4rem; background: #ffe45c; color: #2a1c00; font: 700 1.05rem/1.05 Caveat, "Comic Sans MS", cursive; white-space: pre-wrap; rotate: var(--r); box-shadow: 3px 4px 0 rgba(0,0,0,.45); z-index: 2; }
+.sticky:nth-child(3n) { background: #ff9ecb; } .sticky:nth-child(4n) { background: #9be8ff; }
+.sticky.fall { animation: stickyFall 1.4s ease-in forwards; }
+@keyframes stickyFall { 30% { rotate: 25deg; } to { translate: 2rem 60vh; rotate: 80deg; opacity: 0; } }
+.shiftlog { position: absolute; left: 4%; top: 51%; width: 29%; margin: 0; padding: .4rem .6rem .5rem; background: #f3ead2; color: #2b2418; font: 700 1rem/1.15 Caveat, "Comic Sans MS", cursive; white-space: pre-wrap; rotate: -1.5deg; box-shadow: 4px 5px 0 rgba(0,0,0,.45); z-index: 1;
+  background-image: repeating-linear-gradient(transparent 0 1.1rem, rgba(60,90,160,.25) 1.1rem 1.15rem); max-height: 23%; overflow: hidden; }
+.shiftlog[hidden] { display: none; }
+.stains { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+.stain { position: absolute; rotate: var(--r); opacity: .5; }
+.stain.ring { width: 5.2rem; height: 5.2rem; border-radius: 50%; border: .34rem solid rgba(120,72,30,.75); border-left-color: rgba(120,72,30,.3); box-shadow: inset 0 0 .5rem rgba(120,72,30,.35); }
+.stain.splat { width: 3.4rem; height: 2.6rem; border-radius: 60% 40% 55% 45%; background: radial-gradient(rgba(150,60,20,.7), rgba(150,60,20,0) 70%); }
+.stain.noodle { width: 6rem; height: 2.4rem; border-top: .22rem solid rgba(236,214,150,.7); border-radius: 50% 50% 0 0; }
+.stain.noodle::after { content: ""; position: absolute; left: 1.4rem; top: .5rem; width: 4rem; height: 1.6rem; border-bottom: .22rem solid rgba(236,214,150,.6); border-radius: 0 0 50% 50%; }
+.wall .scar { position: absolute; left: -40%; width: 180%; height: .7rem; rotate: var(--r); background: #020403; box-shadow: 0 0 6px 1px var(--red), inset 0 0 3px #000; clip-path: polygon(0 40%, 18% 0, 34% 60%, 52% 10%, 70% 70%, 86% 20%, 100% 55%, 100% 100%, 82% 70%, 64% 100%, 46% 55%, 28% 100%, 12% 60%, 0 100%); }
+.adbox { position: fixed; right: 1.6vw; bottom: 9.5rem; width: 18rem; z-index: 8990; pointer-events: none; display: grid; gap: .15rem; padding: .5rem .8rem .7rem; background: #0b0210; border: 3px double var(--c); color: var(--c); box-shadow: 0 0 26px var(--c); rotate: -2deg; animation: adIn .3s steps(4) both, adBlink .5s steps(2) 6, fade .4s 6.5s forwards; }
+.adbox small { font-size: .62rem; letter-spacing: .16em; color: var(--dim); }
+.adbox b { font: 1.7rem/1 var(--pix); letter-spacing: .05em; } .adbox span { color: var(--cream); font-size: .86rem; }
+@keyframes adIn { from { translate: 110% 0; } } @keyframes adBlink { 50% { filter: invert(1) hue-rotate(180deg); } }
+.letter { place-items: center; grid-template-rows: 1fr auto; }
+.letter pre { position: relative; margin: 0; padding: 2rem 2.6rem; background: #f3ead2; color: #2b2418; font: 700 clamp(1.1rem, 1.7vw, 1.7rem)/1.3 Caveat, "Comic Sans MS", cursive; white-space: pre-wrap; rotate: -1deg; box-shadow: 10px 12px 0 rgba(0,0,0,.5); min-width: min(34rem, 86vw); min-height: 50vh; }
+@media (prefers-reduced-motion: reduce) { .adbox, .sticky.fall, .side { animation: none; } }
+
 @media (max-width: 1100px) {
   html, body { overflow: auto; }
   .shell { height: auto; } .top, main, .bottom { grid-template-columns: 1fr; }

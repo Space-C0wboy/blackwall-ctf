@@ -12,8 +12,10 @@
 
   // ================= settings (persisted; the settings screen in fx.js edits these) =================
   const DEFAULTS = { sound: false, rain: true, packets: true, stamps: true, flares: true, edTalk: true, saver: true, hotPaths: true, rivalry: true, moods: true,
-    boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true, health: true, stuck: true, ticker: true, news: true, scores: true, projector: false };
-  const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot'];
+    boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true, health: true, stuck: true, ticker: true, news: true, scores: true,
+    morale: true, edWindows: true, alerts: true, typos: true, afk: true, stains: true, stickies: true, shiftLog: true, wrongCalls: true, wallScars: true,
+    desperate: true, resignation: true, ads: true, street: true, projector: false };
+  const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot', 'ads'];
   const cfg = { ...DEFAULTS };
   if (calm) for (const k of CALM_OFF.concat('rain', 'packets')) cfg[k] = false; // reduced-motion starts quiet
   try {
@@ -240,7 +242,12 @@
       if (!force && now < quietUntil) return;
       quietUntil = now + 3500;
       clearInterval(timer); out.textContent = '';
-      let i = 0; timer = setInterval(() => { out.textContent = text.slice(0, ++i); if (i >= text.length) clearInterval(timer); }, 16);
+      // Ed's typing gets worse as morale drops (life.js sets BW.slop, 0 to 1): wrong key, a beat, backspace, carry on.
+      const slop = (window.BW && window.BW.slop) || 0, keys = [];
+      for (const ch of text) { if (/[a-z]/.test(ch) && Math.random() < slop * 0.07) keys.push(String.fromCharCode(97 + Math.random() * 26 | 0), null, null, null, null, '\b', null); keys.push(ch); }
+      if (!force && slop > 0.6 && keys.length > 30 && Math.random() < 0.15) keys.splice(Math.floor(keys.length * rnd(0.4, 0.8)), Infinity, ...'... hang on'); // loses the thread
+      let i = 0, shown = '';
+      timer = setInterval(() => { const k = keys[i++]; if (k === '\b') shown = shown.slice(0, -1); else if (k) shown += k; out.textContent = shown; if (i >= keys.length) clearInterval(timer); }, 16);
       face.classList.add('hype'); setTimeout(() => face.classList.remove('hype'), 900);
     }
     const IDLE = ['Ed is watching the wire~ nothing gets past the goggles.', 'quiet net. suspiciously quiet net.', 'counting packets... one packet, two packet...', 'the blackwall holds. for now!', 'type "help" down there if you get bored.'];
@@ -723,6 +730,7 @@
     seen.add('s' + s.id); stats.solve++; fire('mark', { ts: s.ts, type: 'flag' });
     const o = ops.get(s.player) || [...ops.values()].find((p) => p.handle.toLowerCase() === String(s.user).toLowerCase());
     const user = o ? o.handle : String(s.user).slice(0, 18), chal = String(s.challenge).slice(0, 28);
+    fire('flag', { chal: String(s.challenge), live }); // every solve by anyone: the room's progress drives Ed's morale
     if (o) {
       o.solves++; o.heat += s.first ? 40 : 25; o.chain.add('solve'); if (s.first) o.blood = true;
       note(o, s.ts, `${s.first ? 'FIRST BLOOD' : 'solved'}: ${chal}`); dirty = true;
@@ -813,7 +821,7 @@
 
   // ================= console =================
   const CMDS = {
-    help: () => 'ed <question> | settings | podium | reel | export [csv] | focus <name> | all | who | sound | fx high/low/off | flare | rain | bang | clear',
+    help: () => 'ed <question> | settings | podium | reel | resign | export [csv] | focus <name> | all | who | sound | fx high/low/off | flare | rain | bang | clear',
     sound: () => (snd.toggle() ? 'sound on! beep boop~' : 'sound off. shhh.'),
     who: () => [...ops.values()].sort((a, b) => b.heat - a.heat).slice(0, 5).map((o) => `${o.handle}:${Math.round(o.heat)}`).join('  ') || 'nobody yet!',
     all: () => (setFocus(null), null),
@@ -832,7 +840,7 @@
   });
 
   // everything the effects layer (fx.js) is allowed to touch
-  window.BW = { on, fire, cfg, saveCfg, DEFAULTS, CALM_OFF, C, KIND, GLYPHS, $, el, rnd, pick, clamp, ops, allBoxes, rain, wire, snd, ed, fireFlare, stamp, once, hhmmss, stats, CMDS, setFocus, STUCK_MS,
+  window.BW = { on, fire, cfg, saveCfg, DEFAULTS, CALM_OFF, C, KIND, GLYPHS, $, el, rnd, pick, clamp, ops, allBoxes, rain, wire, snd, ed, fireFlare, stamp, once, hhmmss, stats, CMDS, setFocus, STUCK_MS, slop: 0,
     state: () => ({ focus, ready, spoiler, kicker, rules: STAGES === RULE_STAGES }) };
 
   // ================= link =================
@@ -860,6 +868,7 @@
   es.addEventListener('rule', (e) => { const r = JSON.parse(e.data); onRule(r, ready && !r.old); });
   es.addEventListener('solve', (e) => { const s = JSON.parse(e.data); onSolve(s, ready && !s.old); });
   es.addEventListener('health', (e) => fire('health', JSON.parse(e.data)));
+  es.addEventListener('room', (e) => fire('room', JSON.parse(e.data)));
   es.addEventListener('ticker', (e) => fire('ticker', JSON.parse(e.data)));
   es.addEventListener('news', (e) => fire('news', JSON.parse(e.data)));
   es.addEventListener('games', (e) => fire('games', JSON.parse(e.data)));

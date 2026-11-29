@@ -100,6 +100,15 @@
     'Zetatech intern pushes to prod on a Friday, markets hold their breath',
     'Petrochem reassures public that the river was always that colour',
   ];
+  const STREET = [
+    'Megabuilding H7: water off 02:00 to 06:00, again. Management thanks you for your patience',
+    'Noise complaint, unit 2205: "keyboard sounds and screaming" (third notice)',
+    'Power rationing tonight: one screen per resident. Yes, this means you',
+    'Rent reminder: due yesterday. Late fee is now larger than the rent',
+    'Lift 3 is stuck between 19 and 20. Lift 3 has always been stuck between 19 and 20',
+    'Lost: one cat, answers to "sudo". Found: one cat, will not say where it has been',
+    'Vending machine on 22 is offering therapy now. Reviews are mixed',
+  ];
   let headlines = [], breaking = [], newsDirty = true;
   on('news', (n) => { headlines = n; newsDirty = false; buildNews(); }); // feeds refresh every 15 min: show them right away
   on('moment', (m) => { // restored history counts too, so the strip is not empty after a restart
@@ -115,6 +124,7 @@
       if (i % 3 === 2 && fill.length) items.push(['fake', fill.shift(), 'NIGHT CITY']);
     });
     for (const b of brk) items.push(['brk', b, 'BREAKING']);
+    if (cfg.street) [...STREET].sort(() => Math.random() - 0.5).slice(0, 3).forEach((t, i) => items.splice(Math.min(items.length, 2 + i * 5), 0, ['fake', t, 'BLOCK NOTICE']));
     for (const f of fill.slice(0, real.length ? 2 : 8)) items.push(['fake', f, 'NIGHT CITY']);
     const half = () => items.map(([k, t, src]) => { const n = el('span', 'nw nw-' + k); n.append(el('i', '', src), el('span', '', t)); return n; });
     const run = $('#newsRun');

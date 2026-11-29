@@ -101,6 +101,35 @@ fall back to system monospace offline.
   `ed boxes`, `ed who is loud`, `ed who is quiet`, or `ed <diver name>`. Keyword matching over
   the live state, not a language model.
 
+## Operator life
+
+The attackers win in the end, and the dashboard lets it show. One **morale** value for the whole
+room drives it: the share of all challenges that anyone has solved (the total comes from CTFd; a
+guess of 10 without it), minus short-lived stress from pops, landed exploits and box downs. Rule
+hits calm Ed down a little. Morale moves through `COCKY`, `WORRIED`, `BARGAINING`, `RESIGNED` and
+`GONE`, shown in the header with the room's progress.
+
+Each piece has its own switch under OPERATOR LIFE on the settings screen:
+
+- **Typos**: Ed mistypes, backspaces and loses the thread more often as morale drops.
+- **Missed alerts**: a header counter of alerts against how many Ed acknowledged. He keeps up at
+  first, then stops.
+- **Ed's other windows**: a noodle order, solitaire, a chat with mom, a paused show. They open in
+  quiet spells and slam shut when an exploit lands.
+- **Away from keyboard**: a "brb" note over Ed's face that outstays its five minutes.
+- **Wrong calls**: Ed declares an attack blocked, then has to walk it back when a flag lands.
+- **Desperate measures**: from `BARGAINING` on, Ed types useless fixes into the console by
+  himself. He stops the moment you click into it.
+- **Sticky notes**, **coffee and ramen stains**, and a handwritten **shift log** whose entries get
+  shorter and worse. A note falls off when a box goes down. Stains never get cleaned.
+- **Wall scars**: each challenge the room solves leaves a crack in the Blackwall that does not heal.
+- **Ad break-ins** in the corner, and **street noise** (`BLOCK NOTICE` items) in the news ticker.
+- **Resignation letter**: types itself when the last challenge falls, then the podium lands on top
+  of it. Type `resign` to play it at the closing ceremony whatever the scoreboard says.
+
+Morale reads every solve CTFd reports, including test accounts, so reset CTFd before the event or
+Ed starts the day already beaten.
+
 ## Settings and effects
 
 Click `SETTINGS` in the header (or type `settings` in the console) for a screen of switches, one

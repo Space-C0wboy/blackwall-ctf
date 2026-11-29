@@ -18,6 +18,7 @@
       <div class="kana" aria-hidden="true">ブラックウォール・オペレーター ／ 見てるよ〜</div>
       <h1 class="glitch" data-text="BLACKWALL//OPERATOR">BLACKWALL//OPERATOR</h1>
       <div class="sub">DC205 · THE BLACKWALL TRILOGY · <span id="src" class="src">----</span> <span id="link" class="link">LINKING</span> · <span id="clock">--:--:--</span> · <button id="sndBtn" class="snd" type="button">SOUND OFF</button> <button id="setBtn" class="snd" type="button">SETTINGS</button></div>
+      <div class="sub life-line"><span id="morale" hidden></span><span id="alerts" hidden></span></div>
     </div>
     <dl class="stats">
       <div><dt>divers</dt><dd id="sOps">0</dd></div>
@@ -52,6 +53,7 @@
         <canvas id="cardFace" width="12" height="12"></canvas>
         <pre id="cardBody"></pre>
       </aside>
+      <div id="lifeArena" aria-hidden="true"></div>
       <pre class="doodle" aria-hidden="true">   .  *  .      (\_/)
  *   ~ the net is vast ~   ( o.o)
    .     *   .         (")(")</pre>
@@ -80,5 +82,6 @@
 <script src="/app.js"></script>
 <script src="/fx.js"></script>
 <script src="/extra.js"></script>
+<script src="/life.js"></script>
 </body>
 </html>
