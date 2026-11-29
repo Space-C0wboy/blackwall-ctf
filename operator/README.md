@@ -120,6 +120,8 @@ Each piece has its own switch under OPERATOR LIFE on the settings screen:
 - **Wrong calls**: Ed declares an attack blocked, then has to walk it back when a flag lands.
 - **Desperate measures**: from `BARGAINING` on, Ed types useless fixes into the console by
   himself. He stops the moment you click into it.
+- The first sticky note is a deliberate, subtle hint for the first flag (the invite gate). Edit
+  `NOTES` in `public/life.js` to change or remove it.
 - **Sticky notes**, **coffee and ramen stains**, and a handwritten **shift log** whose entries get
   shorter and worse. A note falls off when a box goes down. Stains never get cleaned.
 - **Wall scars**: each challenge the room solves leaves a crack in the Blackwall that does not heal.

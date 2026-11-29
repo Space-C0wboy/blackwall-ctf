@@ -178,7 +178,8 @@
   setInterval(() => { if (Math.random() < 0.45) desperate(); }, 120000);
 
   // ================= sticky notes =================
-  const NOTES = ['admin pw:\nhunter2', 'DO NOT\nREBOOT\nact2', 'ask Lamp\n???', 'patch\ntuesday\n(which one)', 'call back\nNetWatch', 'wifi:\nblackwall\n-guest'];
+  // the first note is a real nudge for the first flag (the invite gate): the encoding and the theme, never the answer
+  const NOTES = ['gate code:\nits just\nb64. so\nl33t.', 'DO NOT\nREBOOT\nact2', 'ask Lamp\n???', 'patch\ntuesday\n(which one)', 'call back\nNetWatch', 'wifi:\nblackwall\n-guest'];
   const SPOTS = [[69, 78, -4], [80, 80, 3], [90, 76, -2], [74, 90, 5], [86, 91, -5], [95, 88, 2]];
   const stuck = [];
   let fallen = 0;
@@ -254,7 +255,7 @@
   const closeLetter = () => { if (letter) { letter.remove(); letter = null; } };
   function resign() {
     closeLetter();
-    const text = `TO: whoever is still in charge\nFROM: Ed, Blackwall night desk\nRE: all of it\n\nThey got everything. Every box, every flag.\nI watched ${alerts} alerts go by and answered ${acked}.\nThe account is ${balance < 0 ? 'overdrawn by ' + eddies(balance) : 'down to ' + eddies(balance)}.\n\nIn my defence the coffee machine has been broken\nsince Tuesday and nobody told me about act 2.\n\nPlease accept this as my resignation, effective\nwhenever you find it.\n\nThe divers were good. Tell them I said so.\n\n  - Ed\n\nP.S. the admin password is on a sticky note.\n     it was always on a sticky note.`;
+    const text = `TO: whoever is still in charge\nFROM: Ed, Blackwall night desk\nRE: all of it\n\nThey got everything. Every box, every flag.\nI watched ${alerts} alerts go by and answered ${acked}.\nThe account is ${balance < 0 ? 'overdrawn by ' + eddies(balance) : 'down to ' + eddies(balance)}.\n\nIn my defence the coffee machine has been broken\nsince Tuesday and nobody told me about act 2.\n\nPlease accept this as my resignation, effective\nwhenever you find it.\n\nThe divers were good. Tell them I said so.\n\n  - Ed\n\nP.S. the gate code is on a sticky note.\n     it was always on a sticky note.`;
     letter = el('div', 'podium letter'); letter.setAttribute('role', 'dialog'); letter.setAttribute('aria-label', 'Resignation letter');
     const pre = el('pre');
     letter.append(pre, el('p', 'pod-foot', 'click or press Esc to close')); letter.addEventListener('click', closeLetter); document.body.append(letter);
