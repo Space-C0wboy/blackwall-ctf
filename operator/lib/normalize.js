@@ -4,7 +4,7 @@
 
 const TOOL = /(sqlmap|nuclei|ffuf|gobuster|feroxbuster|dirbuster|dirb|wfuzz|nikto|masscan|nmap|hydra|burp|zgrab|httpx|katana|wpscan|zaproxy|owasp[ _-]?zap)/i;
 // Who is driving. A declared AI user agent is a fact; a headless browser or a bare HTTP library only says "automation".
-const AI = /\b(claude|anthropic|chatgpt|gptbot|oai-searchbot|openai|perplexity|gemini|google-extended|mistralai|deepseek|grok|manus|devin|browser-use|langchain|llamaindex|crewai|autogpt|cursor|aider|copilot|pentestgpt|hexstrike|xbow)/i;
+const AI = /\b(claude|anthropic|chatgpt|gptbot|oai-searchbot|openai|perplexity|gemini|google-extended|mistralai|deepseek|grok|manus|devin|browser-use|langchain|llamaindex|crewai|autogpt|cursor|aider|copilot|pentestgpt|hexstrike|xbow)[\w-]*/i;
 const HEADLESS = /headlesschrome|playwright|puppeteer|selenium|phantomjs/i;
 const SCRIPT = /^(curl|wget|python|go-http-client|node|axios|undici|got|okhttp|java|libwww|aiohttp|httpie|ruby|reqwest|deno|bun)\b|powershell/i;
 const UUID = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\./i;
@@ -108,7 +108,7 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
     // unbroken run. A step is a request 2 to 60s after the previous one; faster is a burst inside one step.
     // shortcut: a person hand-typing curl at a steady pace, or a cron job, trips this too, so it is shown as "agent?".
     const client = tool ? 'scanner' : AI.test(ua) ? 'ai' : HEADLESS.test(ua) ? 'headless' : SCRIPT.test(ua) ? 'script' : ua ? 'browser' : null;
-    let ai = client === 'ai' ? ua.match(AI)[1].toLowerCase() : null;
+    let ai = client === 'ai' ? ua.match(AI)[0].toLowerCase().slice(0, 32) : null; // whole product token, e.g. "claude-user"
     if (agentSteps > 0 && (client === 'script' || client === 'headless')) {
       const who = player || ip;
       if (steps.size > 5000) steps.clear();

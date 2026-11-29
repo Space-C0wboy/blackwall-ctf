@@ -316,7 +316,7 @@
     if ([...ops.values()].some((p) => p.handle === handle)) handle += '-' + (h >>> 24).toString(16);
     const s = critter(key), disp = el('canvas'); disp.width = disp.height = 12;
     o = { key, handle: String(handle).slice(0, 18), color: s.color, base: s.canvas, sprite: disp, first: Date.now(), solves: 0, popUntil: 0, crownUntil: 0,
-      tools: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
+      tools: new Set(), ais: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
     const c = o.card = el('button', 'op'); c.type = 'button';
     const main = el('div'), h1 = el('div', 'op-h'), nm = el('span', '', o.handle);
     nm.style.color = o.color;
@@ -520,7 +520,7 @@
     $('#cardBody').textContent = [
       `id      ${o.key}`, `ip      ${o.ip || '?'}`, `seen    ${hhmmss(o.first)} -> ${hhmmss(o.last)}`,
       `score   heat ${Math.round(o.heat)} | ${o.req} req | ${o.scan} scan | ${o.xpl} xpl | ${o.pop} pop | ${o.solves} flag`,
-      `badges  ${o.badges.join(' ') || 'none yet'}`, `driver  ${[o.client, o.ai].filter(Boolean).join(' / ') || 'unknown'}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
+      `badges  ${o.badges.join(' ') || 'none yet'}`, `driver  ${o.client || 'unknown'}`, `ai      ${list(o.ais)}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
       `tricks  ${[...o.tagc].map(([t, n]) => `${t} x${n}`).join(', ') || 'none yet'}`,
       ...(STAGES === RULE_STAGES ? [`rules   ${[...o.rules].map(([t, n]) => `${t} x${n}`).join('; ') || 'none fired yet'}`] : []),
       '', '-- recent --', ...(o.log.length ? o.log.map(([ts, t, n]) => `${hhmmss(ts)}  ${t}${n > 1 ? ' x' + n : ''}`) : ['nothing notable. yet.']),
@@ -576,7 +576,7 @@
     const landed = ev.kind === 'exploit' && ev.status < 400;
     op.req++; op.last = Date.now(); op.kind = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
     op.boxes.add(box.tab); if (ev.tool) op.tools.add(ev.tool);
-    if (ev.client && (ev.client !== 'browser' || !op.client)) op.client = ev.client; if (ev.ai && (!op.ai || op.ai === 'agent?')) op.ai = ev.ai; // a declared name beats the guess
+    if (ev.client && (ev.client !== 'browser' || !op.client)) op.client = ev.client; if (ev.ai) { op.ais.add(ev.ai); if (ev.ai !== 'agent?' || !op.ai) op.ai = ev.ai; } // a declared name beats the guess
     for (const t of ev.tags) op.tagc.set(t, (op.tagc.get(t) || 0) + 1);
     op.chain.add(ev.kind === 'ok' ? 'recon' : ev.kind === 'down' ? 'pop' : ev.kind);
     if (new Date(ev.ts).getHours() < 5) op.owl = true;
@@ -683,7 +683,7 @@
       o.rankEl.textContent = i + 1;
       o.stEl.textContent = live ? STATUS[o.kind] : idle < 60000 ? 'IDLE' : 'ZZZ';
       o.stEl.className = 'op-st' + (live ? ' st-' + o.kind : '');
-      o.subEl.textContent = [o.ip, o.box, o.tool, o.ai].filter(Boolean).join(' · ');
+      o.subEl.textContent = [o.ip, o.box, o.tool, ...o.ais].filter(Boolean).join(' · ');
       o.spEl.textContent = o.buckets.map((n) => SPARK[Math.ceil(n / max * 8)]).join('');
       o.nEl.textContent = Math.round(o.heat); o.nEl.append(el('small', '', `${o.req}r ${o.xpl}x ${o.pop}p`));
       o.card.className = 'op' + (live ? ' live' : '') + (idle > 60000 ? ' away' : '') + (focus === o.key ? ' focus' : '');
