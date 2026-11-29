@@ -91,7 +91,8 @@ fall back to system monospace offline.
 - **News ticker** (above the stock ticker): three kinds of headline share one strip. Real security
   headlines carry their source and come from the RSS feeds in `NEWS_FEEDS` (titles only, every 15
   minutes; empty means no outside calls). `NIGHT CITY` items are fiction written for this
-  dashboard. `BREAKING` items are the latest milestones from this CTF (flags, landed exploits,
+  dashboard. About half of them are oblique hints at techniques that work in Act 1 and Act 2
+  (see the comment in the `FILLER` list in `public/extra.js`); they carry the same tag as the jokes. `BREAKING` items are the latest milestones from this CTF (flags, landed exploits,
   pops, rule hits). Hover to pause.
 - **Football scores** (the `GRIDIRON` strip): college football from ESPN's public scoreboard,
   refreshed every 90 seconds. Shows games with a ranked team or one of `CFB_FAVORITES` (default

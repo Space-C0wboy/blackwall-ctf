@@ -99,6 +99,19 @@
     'City council votes to rename traffic "a distributed denial of service"',
     'Zetatech intern pushes to prod on a Friday, markets hold their breath',
     'Petrochem reassures public that the river was always that colour',
+    // The rest read as filler but each one leans on a technique that pays off in Act 1 or Act 2.
+    // Keep them oblique: a nudge toward a class of attack, never an endpoint, a parameter or a payload.
+    'Kang Tao records clerk asked for "everyone who is not nobody", hands over the whole filing cabinet',
+    'Bouncer ejects man after 400th wrong guess at the door: "the right one was written on the building"',
+    'Storage tenant opens the unit next door by changing one digit on the form, calls it "a typo"',
+    'Old backups found stacked in a corridor nobody locks. "We meant to move those," says IT',
+    'Maintenance terminal will run one more errand for anyone who asks "and also"',
+    'Safecracker spends a week on a stolen list of hashes. The hashes were decorative',
+    'Arasaka help kiosk hands a full map of the building to the first tourist who asks what it can do',
+    'Receptionist will not say who works here, but her "no" sounds different when they do',
+    'Help desk reads the reset code back to the caller "to save an email"',
+    'Vendor pays out twice to a customer who asked twice in the same heartbeat. "He was just fast"',
+    'Note left in the guestbook reads itself aloud when the manager opens it. Manager now missing his keys',
   ];
   const STREET = [
     'Megabuilding H7: water off 02:00 to 06:00, again. Management thanks you for your patience',
