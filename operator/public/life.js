@@ -55,27 +55,40 @@
   }
 
   // ================= bank balance =================
-  // Ed's account, in eurodollars. Every milestone moves it: a flag is a straight drain, a landed exploit
-  // is the loot being sold on the darkweb, a pop or a dead box is downtime, a rule hit claws a little back.
-  // Amounts are derived from the milestone itself, so a reload or restart lands on the same balance.
+  // Ed's account, in eurodollars, paced like morale so it runs dry about when the room finishes: the first
+  // time ANYONE solves a challenge takes a big bite (80% of the account spread over every challenge), and
+  // later solves of the same challenge are only a darkweb resale. Landed exploits, pops and downtime nibble
+  // at it; a rule hit pays a bounty. Amounts come from the event itself, and the total is re-added on every
+  // paint, so a reload lands on the same balance even though the challenge count arrives late.
   const START = 50000, eddies = (n) => `€$ ${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
   const h32 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
-  const LEDGER = { '★': [-2000, 1500, 'drained by'], X: [-400, 600, 'darkweb sale by'], P: [-250, 300, 'incident cleanup after'], D: [-900, 600, 'downtime, thanks to'], R: [120, 200, 'bounty clawed back from'] };
+  const bite = (h) => -Math.round((START * 0.8 / (total || 10)) * (0.85 + (h % 31) / 100)); // one challenge's share, give or take 15%
+  const LEDGER = { '★': [-150, 200, 'darkweb resale by'], X: [-300, 400, 'darkweb sale by'], P: [-150, 200, 'incident cleanup after'], D: [-500, 400, 'downtime, thanks to'], R: [300, 300, 'bounty clawed back from'] };
+  const book = []; // { amt | h (a first solve, priced once the challenge count is known), o }
   let balance = START, lastTx = '', flash = 0;
+  const post = (e, text) => { book.push(e); if (book.length > 4000) book.shift(); lastTx = text; flash = (e.h !== undefined || e.amt < 0) ? -1 : 1; };
+  const breached = new Set();
+  on('flag', ({ chal }) => { if (breached.has(chal)) return; breached.add(chal); post({ h: h32(chal) }, `▼ first breach: ${chal.slice(0, 28)}`); });
   on('moment', (m) => {
     const row = LEDGER[m.letter];
     if (!row) return;
+    if (m.letter === '★' && /^FIRST BLOOD/.test(m.title)) { book.push({ h: h32(m.title), o: m.o, credit: true }); return; } // the room already paid for this one: credit the diver only
     const amt = row[0] + Math.sign(row[0]) * (h32(m.title + m.o.key) % (row[1] + 1));
-    balance += amt;
-    if (amt < 0) m.o.loot = (m.o.loot || 0) - amt;
-    lastTx = `${amt < 0 ? '▼' : '▲'} ${eddies(amt)}  ${row[2]} ${m.o.handle}`; flash = amt < 0 ? -1 : 1;
+    post({ amt, o: m.o }, `${amt < 0 ? '▼' : '▲'} ${eddies(amt)}  ${row[2]} ${m.o.handle}`);
   });
   const TREATS = [['NOODLE HUT', 18], ['VEND-O-MATIC 22F', 6], ['NEON KNIGHTS season pass', 40], ['energy drink x6', 22], ['"retail therapy"', 135], ['late fee', 75]];
   setInterval(() => { // Ed also spends it himself, more often as things get worse
     if (!cfg.bank || !live() || Math.random() > 0.15 + stage * 0.1) return;
-    const [what, cost] = pick(TREATS); balance -= cost; lastTx = `▼ ${eddies(cost)}  ${what}`; flash = -1;
+    const [what, cost] = pick(TREATS); post({ amt: -cost }, `▼ ${eddies(cost)}  ${what}`);
   }, 240000);
   function paintBank() {
+    balance = START;
+    for (const o of B.ops.values()) o.loot = 0;
+    for (const e of book) {
+      const amt = e.h !== undefined ? bite(e.h) : e.amt;
+      if (!e.credit) balance += amt;
+      if (e.o && amt < 0) e.o.loot -= amt;
+    }
     const n = $('#bank'); n.hidden = !cfg.bank;
     if (!cfg.bank) return;
     $('#bankBal').textContent = `ACCT ${balance < 0 ? '-' : ''}${eddies(balance)}${balance < 0 ? ' OVERDRAWN' : ''}`;
