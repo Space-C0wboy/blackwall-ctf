@@ -19,11 +19,15 @@
 
 ---
 
-The Blackwall Trilogy is DC205's web CTF. Each player gets their own instances behind Traefik, and every request lands in CrowdStrike NG-SIEM.
+The Blackwall Trilogy is DC205's web CTF, built by Lamp. Each player gets their own instances behind Traefik, and every request lands in CrowdStrike NG-SIEM.
 
 This repo is the screen you put on the wall while they play. It reads that traffic close to live and turns it into a show: a critter per player, packets crossing the Blackwall, stamps when an exploit lands, and an operator called Ed who slowly loses the plot as the room wins.
 
 It is one small Node server and a static page. There is no install step and nothing to build.
+
+> [!NOTE]
+> **The Blackwall Trilogy CTF was created by Lamp,** a member and Vice President of [DC205](https://www.dc205.org).
+> The challenges, the world and the Bazaar pages are his. This dashboard only watches people play it.
 
 > [!WARNING]
 > **This repo contains spoilers. Keep it private.**
@@ -380,8 +384,9 @@ The four browser files talk to each other only through a small `window.BW` event
 
 | Thing | From |
 | :-- | :-- |
-| The Blackwall Trilogy CTF and the event | [DC205](https://www.dc205.org), the Birmingham, Alabama DEF CON group |
-| Matrix rain and the datamosh flare | Ported from the CTF's own Bazaar pages |
+| The Blackwall Trilogy CTF | Created by **Lamp**, member and Vice President of DC205 |
+| The event | [DC205](https://www.dc205.org), the Birmingham, Alabama DEF CON group |
+| Matrix rain and the datamosh flare | Ported from Lamp's Bazaar pages in the CTF |
 | Ed | A tribute to Radical Edward's terminal in *Cowboy Bebop* |
 | Megacorp names | The *Cyberpunk* universe by R. Talsorian Games and CD Projekt Red. The headlines, ads and tickers around them are original |
 | Detections and log search | CrowdStrike Falcon Next-Gen SIEM |
