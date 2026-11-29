@@ -1,3 +1,6 @@
 # solve notes for the CTF itself: kept locally, never in the repo (spoilers)
 PROGRESS.md
 commands.md
+
+# local Claude Code settings (preview launch configs)
+.claude/
