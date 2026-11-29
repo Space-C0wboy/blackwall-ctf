@@ -172,6 +172,24 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .fl-scan { position: absolute; inset: 0; mix-blend-mode: overlay; opacity: .39; background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0,0,0,.5) 2px 4px); }
 .shell.ice-glitch { animation: iceGlitch .34s steps(2) both; }
 
+/* ---- extras: badges, kill chain, player card, screensaver, sound toggle --------------------- */
+.c-cream { color: var(--cream) !important; }
+.snd { all: unset; cursor: pointer; color: var(--dim); border: 1px solid currentColor; padding: 0 .45em; }
+.snd.on { color: var(--green); box-shadow: 0 0 8px rgba(57,255,20,.4); }
+.snd:focus-visible { outline: 1px dashed var(--green); }
+.op-bd { font-size: .62rem; letter-spacing: .1em; color: var(--cream); }
+.op-row { display: flex; gap: .7rem; align-items: baseline; }
+.op-chain i { font: .7rem var(--mono); color: #23382b; margin-right: .2em; }
+.op-chain i.on { color: var(--green); text-shadow: 0 0 6px currentColor; }
+.op-chain i.on:nth-child(2) { color: var(--amber); } .op-chain i.on:nth-child(3) { color: var(--cyan); }
+.op-chain i.on:nth-child(4) { color: var(--magenta); } .op-chain i.on:nth-child(5) { color: var(--red); } .op-chain i.on:nth-child(6) { color: var(--cream); }
+.card { position: absolute; right: 1%; bottom: 3%; width: min(29rem, 62%); z-index: 4; }
+.card[hidden], .saver[hidden] { display: none; }
+.card canvas { position: absolute; right: .9rem; top: .7rem; width: 4.6rem; image-rendering: pixelated; filter: drop-shadow(0 0 8px rgba(255,233,176,.4)); }
+.card pre { margin: 0; font: .82rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--txt); min-height: 13rem; }
+.saver { position: absolute; right: 5%; top: 26%; margin: 0; font-size: 1.05rem; line-height: 1.15; color: var(--cream); opacity: .8; text-shadow: 0 0 10px var(--tomato); pointer-events: none; }
+#hot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.6em; }
+
 @media (max-width: 1100px) {
   html, body { overflow: auto; }
   .shell { height: auto; } .top, main, .bottom { grid-template-columns: 1fr; }

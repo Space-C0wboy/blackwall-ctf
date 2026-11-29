@@ -17,7 +17,7 @@
     <div class="brand">
       <div class="kana" aria-hidden="true">ブラックウォール・オペレーター ／ 見てるよ〜</div>
       <h1 class="glitch" data-text="BLACKWALL//OPERATOR">BLACKWALL//OPERATOR</h1>
-      <div class="sub">DC205 · THE BLACKWALL TRILOGY · <span id="src" class="src">----</span> <span id="link" class="link">LINKING</span> · <span id="clock">--:--:--</span></div>
+      <div class="sub">DC205 · THE BLACKWALL TRILOGY · <span id="src" class="src">----</span> <span id="link" class="link">LINKING</span> · <span id="clock">--:--:--</span> · <button id="sndBtn" class="snd" type="button">SOUND OFF</button></div>
     </div>
     <dl class="stats">
       <div><dt>divers</dt><dd id="sOps">0</dd></div>
@@ -25,6 +25,7 @@
       <div class="c-amber"><dt>scans</dt><dd id="sScan">0</dd></div>
       <div class="c-mag"><dt>exploits</dt><dd id="sXpl">0</dd></div>
       <div class="c-red"><dt>pops</dt><dd id="sPop">0</dd></div>
+      <div class="c-cream"><dt>flags</dt><dd id="sFlag">0</dd></div>
     </dl>
     <div class="ed">
       <div class="bubble"><b>ED&gt;</b> <span id="edSay"></span><i class="caret">_</i></div>
@@ -44,6 +45,12 @@
       <div class="wall" aria-hidden="true"><span>▓▒░ BLACKWALL ░▒▓ ブラックウォール ▓▒░ BLACKWALL ░▒▓ ブラックウォール ▓▒░</span></div>
       <div id="boxes"></div>
       <div id="stamps" class="stamps"></div>
+      <pre class="saver" id="saver" hidden aria-hidden="true"></pre>
+      <aside class="win card" id="card" hidden style="--r:.6deg;--tab:var(--cream)">
+        <h2 class="win-t" id="cardName">DIVER</h2>
+        <canvas id="cardFace" width="12" height="12"></canvas>
+        <pre id="cardBody"></pre>
+      </aside>
       <pre class="doodle" aria-hidden="true">   .  *  .      (\_/)
  *   ~ the net is vast ~   ( o.o)
    .     *   .         (")(")</pre>
@@ -52,6 +59,7 @@
     <section class="win feed" style="--r:.3deg;--tab:var(--tomato)">
       <h2 class="win-t">THE WIRE <i>ライブ</i></h2>
       <div id="feed" class="feed-list"></div>
+      <div class="win-foot" id="hot"></div>
     </section>
   </main>
 

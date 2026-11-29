@@ -161,6 +161,38 @@
     return (msg) => { if (calm) return; if (running) { if (queue.length < 2) queue.push(msg); } else start(msg); };
   })();
 
+  // ================= sound (WebAudio chiptune, off until someone asks for it) =================
+  const snd = (() => {
+    let ctx = null, on = localStorage.getItem('bw-sound') === '1', lastBlip = 0;
+    const arm = () => { ctx ||= new AudioContext(); ctx.resume(); };
+    const tone = (f, d, type = 'square', v = 0.04, at = 0, to = 0) => {
+      if (!on || !ctx) return;
+      const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + d + 0.02);
+    };
+    const PITCH = { ok: 880, recon: 660, auth: 990, scan: 520, exploit: 1320, pop: 220, down: 180 };
+    const FX = {
+      packet: (k) => { const n = performance.now(); if (n - lastBlip < 70) return; lastBlip = n; tone(PITCH[k] || 740, 0.04, 'square', 0.012); },
+      scan: () => { tone(330, 0.09, 'sawtooth'); tone(247, 0.14, 'sawtooth', 0.04, 0.1); },
+      exploit: () => tone(440, 0.18, 'square', 0.04, 0, 1320),
+      landed: () => { tone(660, 0.08); tone(880, 0.08, 'square', 0.04, 0.09); tone(1320, 0.16, 'square', 0.04, 0.18); },
+      pop: () => { tone(900, 0.5, 'sawtooth', 0.06, 0, 60); tone(140, 0.4, 'square', 0.05, 0.05, 40); },
+      down: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 392 : 523, 0.2, 'square', 0.05, i * 0.2); },
+      up: () => { tone(523, 0.1); tone(784, 0.2, 'square', 0.04, 0.1); },
+      rival: () => tone(600, 0.12, 'triangle', 0.05, 0, 1200),
+      solve: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.16, 'square', 0.05, i * 0.09)),
+    };
+    const play = (name, a) => { if (Object.hasOwn(FX, name)) FX[name](a); };
+    const btn = $('#sndBtn'), paint = () => { btn.textContent = on ? 'SOUND ON' : 'SOUND OFF'; btn.classList.toggle('on', on); };
+    play.toggle = () => { on = !on; localStorage.setItem('bw-sound', on ? '1' : '0'); if (on) { arm(); play('up'); } paint(); return on; };
+    btn.addEventListener('click', play.toggle);
+    addEventListener('pointerdown', () => { if (on) arm(); }); // browsers only allow audio after a gesture
+    paint();
+    return play;
+  })();
+
   // ================= Ed (the defender riding shotgun) =================
   const ed = (() => {
     const face = $('#edFace'), out = $('#edSay');
@@ -186,6 +218,10 @@
     pop: ['BANG. {box} just coughed up a 5xx for {op}!', '{box} is throwing errors. {op}, what did you do?!'],
     down: ['{box} went dark! origin is not answering.', 'box down! box down! {box} needs a hug (and a restart).'],
     up: ['{box} is back online. phew~', 'origin answered again. {box} lives!'],
+    solve: ['flag captured! {op} cracked {x}.', '{op} solved {x}. Ed is taking notes~'],
+    blood: ['FIRST BLOOD! {op} is first through {x}!', 'nobody had {x} until {op}. first blood!'],
+    overtake: ['{op} just passed {rival}! drama!', 'move over {rival}, {op} is coming through~'],
+    turf: ['{rival} and {op} are both hammering {box}. share nicely!', 'turf war on {box}: {rival} vs {op}!'],
   };
   const quip = (k, v, force) => ed(pick(LINES[k]).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '?'), force);
 
@@ -198,8 +234,8 @@
     wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '12%', y: '72%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~' },
   };
   const ops = new Map(), seen = new Set(), cool = new Map();
-  const stats = { scan: 0, xpl: 0, pop: 0, times: [] };
-  let names = {}, focus = null, dirty = true;
+  const stats = { scan: 0, xpl: 0, pop: 0, solve: 0, times: [] };
+  let names = {}, focus = null, dirty = true, spoiler = false, kicker = null, ready = false, lastLive = Date.now();
   const once = (key, ms) => { const now = Date.now(); if ((cool.get(key) || 0) > now) return false; cool.set(key, now + ms); return true; };
 
   function mountBox(k, b) {
@@ -238,15 +274,20 @@
     const h = hash(key);
     let handle = names[key] || names[ev.ip] || `${ADJ[h % 16]}-${ANI[(h >>> 4) % 16]}`;
     if ([...ops.values()].some((p) => p.handle === handle)) handle += '-' + (h >>> 24).toString(16);
-    const s = critter(key);
-    o = { key, handle: String(handle).slice(0, 18), color: s.color, sprite: s.canvas, req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
+    const s = critter(key), disp = el('canvas'); disp.width = disp.height = 12;
+    o = { key, handle: String(handle).slice(0, 18), color: s.color, base: s.canvas, sprite: disp, first: Date.now(), solves: 0, popUntil: 0, crownUntil: 0,
+      tools: new Set(), boxes: new Set(), tagc: new Map(), chain: new Set(), log: [], badges: [], req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
     const c = o.card = el('button', 'op'); c.type = 'button';
     const main = el('div'), h1 = el('div', 'op-h'), nm = el('span', '', o.handle);
     nm.style.color = o.color;
-    h1.append(nm, o.stEl = el('span', 'op-st'));
-    main.append(h1, o.subEl = el('div', 'op-sub'), o.spEl = el('div', 'op-spark'));
+    h1.append(nm, o.stEl = el('span', 'op-st'), o.bdEl = el('span', 'op-bd'));
+    const row = el('div', 'op-row'); o.chEl = el('span', 'op-chain'); o.chEl.title = 'kill chain: recon, scan, auth, exploit, pop, solve';
+    for (const [, letter] of STAGES) o.chEl.append(el('i', '', letter));
+    row.append(o.spEl = el('span', 'op-spark'), o.chEl);
+    main.append(h1, o.subEl = el('div', 'op-sub'), row);
+    dress(o, '');
     o.nEl = el('div', 'op-n');
-    c.append(o.rankEl = el('span', 'op-rank'), s.canvas, main, o.nEl);
+    c.append(o.rankEl = el('span', 'op-rank'), disp, main, o.nEl);
     c.addEventListener('click', () => setFocus(focus === o.key ? null : o.key));
     ops.set(key, o);
     return o;
@@ -347,6 +388,82 @@
     lastLn = { ck, ts: ev.ts, node: n, p, s, x, n: 1 };
   }
 
+  // ================= moods and gear (drawn over the base critter) =================
+  const STAGES = [['recon', 'R'], ['scan', 'S'], ['auth', 'A'], ['exploit', 'X'], ['pop', 'P'], ['solve', '★']];
+  function dress(o, mood) {
+    if (o.mood === mood) return;
+    o.mood = mood;
+    const x = o.sprite.getContext('2d'), px = (c, r, col, w = 1, h = 1) => { x.fillStyle = col; x.fillRect(c, r, w, h); };
+    x.clearRect(0, 0, 12, 12); x.drawImage(o.base, 0, 0);
+    if (mood === 'crown') { px(3, 2, C.amber, 6, 1); px(3, 1, C.amber); px(5, 1, C.amber, 2, 1); px(8, 1, C.amber); px(5, 2, C.red); }
+    if (mood === 'shades') { px(1, 6, C.dark, 10, 1); px(2, 7, C.dark, 3, 1); px(7, 7, C.dark, 3, 1); px(3, 6, '#fff'); }
+    if (mood === 'hat') { px(2, 3, C.amber, 8, 1); px(3, 2, C.amber, 6, 1); px(5, 1, C.amber, 2, 1); }
+    if (mood === 'sweat') { px(11, 3, C.cyan); px(11, 4, C.cyan, 1, 2); }
+    if (mood === 'sleep') { px(1, 5, o.color, 10, 3); px(3, 7, C.dark, 2, 1); px(7, 7, C.dark, 2, 1); }
+  }
+  const note = (o, ts, text) => { // short per-diver timeline for the player card
+    const l = o.log[o.log.length - 1];
+    if (l && l[1] === text) { l[0] = ts; l[2]++; return; }
+    o.log.push([ts, text, 1]); if (o.log.length > 6) o.log.shift();
+  };
+
+  // ================= player card (shown while a diver is focused) =================
+  function renderCard(o) {
+    const c = $('#card'); c.hidden = !o;
+    if (!o) return;
+    $('#cardName').textContent = o.handle;
+    const x = $('#cardFace').getContext('2d'); x.clearRect(0, 0, 12, 12); x.drawImage(o.sprite, 0, 0);
+    const list = (s) => [...s].join(', ') || 'none yet';
+    $('#cardBody').textContent = [
+      `id      ${o.key}`, `ip      ${o.ip || '?'}`, `seen    ${hhmmss(o.first)} -> ${hhmmss(o.last)}`,
+      `score   heat ${Math.round(o.heat)} | ${o.req} req | ${o.scan} scan | ${o.xpl} xpl | ${o.pop} pop | ${o.solves} flag`,
+      `badges  ${o.badges.join(' ') || 'none yet'}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
+      `tricks  ${[...o.tagc].map(([t, n]) => `${t} x${n}`).join(', ') || 'none yet'}`,
+      '', '-- recent --', ...(o.log.length ? o.log.map(([ts, t, n]) => `${hhmmss(ts)}  ${t}${n > 1 ? ' x' + n : ''}`) : ['nothing notable. yet.']),
+    ].join('\n');
+  }
+
+  // ================= rivalry: overtakes in the top three =================
+  let prevOrder = [], settleAt = Infinity;
+  function rivalry(list) {
+    const order = list.slice(0, 6).map((o) => o.key);
+    if (ready && performance.now() > settleAt) for (let i = 0; i < Math.min(3, order.length); i++) {
+      const o = list[i], was = prevOrder.indexOf(o.key), loser = ops.get(prevOrder[i]);
+      if (was > i && loser && loser !== o && o.heat > 5 && once('ot|' + o.key, 30000)) {
+        stamp(i ? 'overtake' : 'new leader', `${o.handle} passes ${loser.handle} for #${i + 1}`, C.cream, !i);
+        quip('overtake', { op: o.handle, rival: loser.handle }, true); snd('rival');
+      }
+    }
+    prevOrder = order;
+  }
+
+  // ================= idle screensaver: Ed doodles when the wire goes quiet =================
+  const DOODLES = [
+    "      .-\"\"\"\"-.\n     /  o  o  \\\n    |    <     |     z z z\n     \\  '--'  /\n      '-.__.-'\n\n  the net sleeps. Ed doodles.",
+    "         \\|/\n      .-=====-.\n     /  ^   ^  \\\n    |     u     |\n     \\  '---'  /\n      '-.___.-'\n\n   tomato.exe is bored",
+    "    *        .       *\n        .        *\n   .      /\\      .\n         /  \\  *\n    *   /_[]_\\      .\n        |    |\n   ~~~~~|____|~~~~~~\n\n  no packets. only stars.",
+  ];
+  let saverT = null;
+  function saver(quiet) {
+    const n = $('#saver');
+    if (!quiet) { if (saverT) { clearInterval(saverT); saverT = null; } n.hidden = true; return; }
+    if (saverT || calm) return;
+    const art = pick(DOODLES); let i = 0;
+    n.hidden = false; n.textContent = '';
+    saverT = setInterval(() => { i += 2; n.textContent = art.slice(0, i); if (i > art.length + 400) { clearInterval(saverT); saverT = null; } }, 45);
+  }
+
+  // ================= hot paths + a cheat code =================
+  const hot = new Map();
+  setInterval(() => { for (const [p, n] of hot) { if (n < 2) hot.delete(p); else hot.set(p, n / 2); } }, 60000); // decay so it stays current
+  const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+  let kpos = 0;
+  addEventListener('keydown', (e) => {
+    kpos = e.key === KONAMI[kpos] ? kpos + 1 : e.key === KONAMI[0] ? 1 : 0;
+    if (kpos < KONAMI.length) return;
+    kpos = 0; fireFlare('SEE YOU SPACE COWBOY'); snd('solve'); rain.surge(C.tomato, 6000); ed('cheat code accepted. Ed approves~', true);
+  });
+
   // ================= event intake =================
   function onEvent(ev, live) {
     if (seen.has(ev.id)) return; // reconnects replay the server backlog
@@ -354,6 +471,14 @@
     const op = getOp(ev), box = boxFor(String(ev.box)), v = { op: op.handle, box: box.tab, x: ev.tags[0] || ev.tool };
     const landed = ev.kind === 'exploit' && ev.status < 400;
     op.req++; op.last = Date.now(); op.kind = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
+    op.boxes.add(box.tab); if (ev.tool) op.tools.add(ev.tool);
+    for (const t of ev.tags) op.tagc.set(t, (op.tagc.get(t) || 0) + 1);
+    op.chain.add(ev.kind === 'ok' ? 'recon' : ev.kind === 'down' ? 'pop' : ev.kind);
+    if (new Date(ev.ts).getHours() < 5) op.owl = true;
+    if (ev.kind === 'pop') op.popUntil = Date.now() + 30000;
+    if ((ev.kind === 'pop' || ev.flip === 'down') && !kicker) kicker = op.key;
+    if (ev.kind === 'exploit' || ev.kind === 'pop' || ev.flip) note(op, ev.ts, `${ev.flip ? 'box ' + ev.flip : ev.kind === 'pop' ? '5xx' : v.x + (landed ? ' landed?' : '')} -> ${box.tab} (${ev.status})`);
+    if (!spoiler) { hot.set(ev.path, (hot.get(ev.path) || 0) + 1); if (hot.size > 2000) hot.clear(); }
     const bi = Math.floor(op.last / 3000); if (bi !== op.bt) { const d = Math.min(bi - op.bt, 18); op.buckets.splice(0, d); while (op.buckets.length < 18) op.buckets.push(0); op.bt = bi; }
     op.buckets[17]++;
     box.req++; box.el.hidden = false;
@@ -368,15 +493,39 @@
     if (!live) { op.fresh = false; return; }
 
     wire(op, box, ev.kind, landed || ev.kind === 'pop' ? v.x || '5xx' : null);
+    lastLive = Date.now(); snd('packet', ev.kind);
+    if (ev.kind === 'exploit' || ev.kind === 'scan') { // two divers on one box inside 10s
+      const l = box.atk, rival = l && l.key !== op.key && Date.now() - l.t < 10000 && ops.get(l.key);
+      if (rival && once('turf|' + box.key, 60000)) { stamp('turf war', `${rival.handle} vs ${op.handle} on ${box.tab}`, C.tomato); quip('turf', { ...v, rival: rival.handle }); snd('rival'); }
+      box.atk = { key: op.key, t: Date.now() };
+    }
     if (op.fresh) { op.fresh = false; quip('join', v); }
-    if (ev.tool && once(`tool|${op.key}|${ev.tool}`, 25000)) { stamp(`${ev.tool} detected`, `${op.handle} -> ${box.tab}`, C.amber); quip('scan', v); rain.surge(C.amber, 1500); }
+    if (ev.tool && once(`tool|${op.key}|${ev.tool}`, 25000)) { stamp(`${ev.tool} detected`, `${op.handle} -> ${box.tab}`, C.amber); quip('scan', v); snd('scan'); rain.surge(C.amber, 1500); }
     if (ev.kind === 'exploit' && once(`xpl|${op.key}|${v.x}|${landed}`, 8000)) {
       stamp(`${v.x} ${landed ? 'landed?' : 'attempt'}`, `${op.handle} -> ${box.tab} (${ev.status})`, landed ? C.magenta : C.cyan, landed);
-      quip(landed ? 'landed' : 'exploit', v, landed); rain.surge(C.magenta, landed ? 2500 : 900);
+      quip(landed ? 'landed' : 'exploit', v, landed); snd(landed ? 'landed' : 'exploit'); rain.surge(C.magenta, landed ? 2500 : 900);
     }
-    if (ev.kind === 'pop' && once(`pop|${box.key}`, 15000)) { fireFlare(`BOX POPPED // ${box.tab}`); stamp('5xx: box popped?', `${op.handle} -> ${box.tab}`, C.red, true); quip('pop', v, true); rain.surge(C.red, 3000); }
-    if (ev.flip === 'down') { fireFlare(`BOX DOWN // ${box.tab}`); stamp('box down', `${box.tab} origin unreachable`, C.red, true); quip('down', v, true); rain.surge(C.red, 4000); }
-    if (ev.flip === 'up') { stamp('back online', box.tab, C.green); quip('up', v, true); }
+    if (ev.kind === 'pop' && once(`pop|${box.key}`, 15000)) { fireFlare(`BOX POPPED // ${box.tab}`); stamp('5xx: box popped?', `${op.handle} -> ${box.tab}`, C.red, true); quip('pop', v, true); snd('pop'); rain.surge(C.red, 3000); }
+    if (ev.flip === 'down') { fireFlare(`BOX DOWN // ${box.tab}`); stamp('box down', `${box.tab} origin unreachable`, C.red, true); quip('down', v, true); snd('down'); rain.surge(C.red, 4000); }
+    if (ev.flip === 'up') { stamp('back online', box.tab, C.green); quip('up', v, true); snd('up'); }
+  }
+
+  // Flag captures (CTFd, or the mock). Matched to a diver by player id, else by handle.
+  function onSolve(s, live) {
+    if (seen.has('s' + s.id)) return;
+    seen.add('s' + s.id); stats.solve++;
+    const o = ops.get(s.player) || [...ops.values()].find((p) => p.handle.toLowerCase() === String(s.user).toLowerCase());
+    const user = o ? o.handle : String(s.user).slice(0, 18), chal = String(s.challenge).slice(0, 28);
+    if (o) {
+      o.solves++; o.heat += s.first ? 40 : 25; o.chain.add('solve'); if (s.first) o.blood = true;
+      note(o, s.ts, `${s.first ? 'FIRST BLOOD' : 'solved'}: ${chal}`); dirty = true;
+    }
+    if (!live) return;
+    if (o) o.crownUntil = Date.now() + 60000;
+    lastLive = Date.now();
+    if (s.first) fireFlare(`FIRST BLOOD // ${user}`);
+    stamp(s.first ? 'first blood' : 'flag captured', `${user} solved ${chal}`, C.cream, true);
+    quip(s.first ? 'blood' : 'solve', { op: user, x: chal }, true); snd('solve'); rain.surge(C.cream, 3500);
   }
 
   // ================= render (4Hz, only what changed) =================
@@ -395,6 +544,8 @@
     }
     const list = [...ops.values()].sort((a, b) => b.heat - a.heat || b.last - a.last);
     let active = 0;
+    const loud = list.reduce((a, o) => (o.scan >= 30 && o.scan > (a ? a.scan : 0) ? o : a), null);
+    const ghost = list.reduce((a, o) => (!o.scan && o.xpl >= 3 && o.xpl > (a ? a.xpl : 0) ? o : a), null);
     const room = Math.max(3, Math.floor($('#roster').clientHeight / 58));
     list.forEach((o, i) => {
       const idle = now - o.last, live = idle < 6000; if (idle < 60000) active++;
@@ -407,10 +558,16 @@
       o.spEl.textContent = o.buckets.map((n) => SPARK[Math.ceil(n / max * 8)]).join('');
       o.nEl.textContent = Math.round(o.heat); o.nEl.append(el('small', '', `${o.req}r ${o.xpl}x ${o.pop}p`));
       o.card.className = 'op' + (live ? ' live' : '') + (idle > 60000 ? ' away' : '') + (focus === o.key ? ' focus' : '');
+      o.badges = [o.blood && '1ST', o === loud && 'LOUD', o === ghost && 'GHOST', o.key === kicker && 'KICKER', o.owl && 'OWL'].filter(Boolean);
+      o.bdEl.textContent = o.badges.join(' ');
+      STAGES.forEach(([k], n) => o.chEl.children[n].classList.toggle('on', o.chain.has(k)));
+      dress(o, now < o.crownUntil ? 'crown' : now < o.popUntil ? 'shades' : idle > 60000 ? 'sleep' : live && o.kind === 'scan' ? 'hat' : live && o.kind === 'auth' ? 'sweat' : '');
     });
+    rivalry(list); renderCard(focus && ops.get(focus)); saver(ready && now - lastLive > 60000);
+    $('#hot').textContent = spoiler || !hot.size ? '' : 'HOT PATHS  ' + [...hot].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p.slice(0, 24)} x${Math.round(n)}`).join('  |  ');
     if (dirty) { dirty = false; $('#roster').replaceChildren(...list.slice(0, room).map((o) => o.card)); }
     $('#sOps').textContent = active; $('#sRate').textContent = stats.times.length;
-    $('#sScan').textContent = stats.scan; $('#sXpl').textContent = stats.xpl; $('#sPop').textContent = stats.pop;
+    $('#sScan').textContent = stats.scan; $('#sXpl').textContent = stats.xpl; $('#sPop').textContent = stats.pop; $('#sFlag').textContent = stats.solve;
     const top = Math.max(1, ...allBoxes().map((b) => b.req));
     $('#acts').replaceChildren(...allBoxes().filter((b) => b.req).map((b) => {
       const d = el('div'); d.append(el('b', '', b.tab + ' '), el('span', 'bar', bar(b.req / top, 12)), ` ${b.req} req · `, el('em', '', `${b.xpl} xpl`), ' · ', el('u', '', `${b.pop} pop`));
@@ -421,10 +578,11 @@
 
   // ================= console =================
   const CMDS = {
-    help: () => 'focus <name> | all | who | flare [text] | rain | bang | clear',
+    help: () => 'focus <name> | all | who | sound | flare [text] | rain | bang | clear',
+    sound: () => (snd.toggle() ? 'sound on! beep boop~' : 'sound off. shhh.'),
     who: () => [...ops.values()].sort((a, b) => b.heat - a.heat).slice(0, 5).map((o) => `${o.handle}:${Math.round(o.heat)}`).join('  ') || 'nobody yet!',
     all: () => (setFocus(null), null),
-    focus: (a) => { const o = [...ops.values()].find((p) => p.handle.startsWith(a)); if (!o) return `no diver called "${a}"`; setFocus(o.key); return null; },
+    focus: (a) => { const o = [...ops.values()].find((p) => p.handle.toLowerCase().startsWith(a)); if (!o) return `no diver called "${a}"`; setFocus(o.key); return null; },
     flare: (a) => (fireFlare(a || 'TRACE SPIKE'), 'bzzzt!'),
     rain: () => (rain.toggle() ? 'rain on~' : 'rain off. boo.'),
     bang: () => (rain.surge(C.tomato, 2500), 'Bang.'),
@@ -439,16 +597,17 @@
   });
 
   // ================= link =================
-  const es = new EventSource('/events'); let ready = false;
+  const es = new EventSource('/events');
   const setLink = (ok, msg) => { const n = $('#link'); n.textContent = ok ? 'LINK UP' : 'LINK LOST'; n.title = msg || ''; n.classList.toggle('bad', !ok); if (!ok && msg) ed('link trouble: ' + msg, true); };
   es.addEventListener('hello', (e) => {
-    const h = JSON.parse(e.data); names = h.names || {};
-    const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source.toUpperCase() + ' LIVE' + (h.spoilerSafe ? ' · SPOILER-SAFE' : ''); s.classList.toggle('live', h.source !== 'mock');
+    const h = JSON.parse(e.data); names = h.names || {}; spoiler = !!h.spoilerSafe; settleAt = performance.now() + 4000;
+    const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source === 'replay' ? 'REPLAY' : h.source.toUpperCase() + ' LIVE' + (h.spoilerSafe ? ' · SPOILER-SAFE' : ''); s.classList.toggle('live', h.source !== 'mock' && h.source !== 'replay');
     setLink(h.status.ok, h.status.msg);
     ready = false; setTimeout(() => { ready = true; }, 600); // backlog arrives first: count it, do not animate it
     if (h.status.ok) ed(h.source === 'mock' ? 'simulation mode! fake divers, real vibes.' : 'jacked into the SIEM. Ed is watching~', true);
   });
   es.addEventListener('ev', (e) => onEvent(JSON.parse(e.data), ready));
+  es.addEventListener('solve', (e) => { const s = JSON.parse(e.data); onSolve(s, ready && !s.old); });
   es.addEventListener('status', (e) => { const s = JSON.parse(e.data); setLink(s.ok, s.msg); });
   es.onerror = () => setLink(false, 'adapter unreachable, retrying');
 })();

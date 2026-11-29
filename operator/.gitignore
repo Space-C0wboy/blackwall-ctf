@@ -1,3 +1,4 @@
 .env
 players.json
 node_modules/
+*.rec.jsonl

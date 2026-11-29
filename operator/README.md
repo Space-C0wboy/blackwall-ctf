@@ -4,7 +4,8 @@ Near-live "operator" view of the DC205 Blackwall Trilogy CTF: who is hitting wha
 tool, and when a box cracks. Ed watches the wire and heckles.
 
 ```
-node operator/server.js        # mock mode, http://127.0.0.1:4205
+node operator/server.js                # uses operator/.env; mock mode if there is none
+node operator/server.js SOURCE=mock    # force the simulation (arguments beat .env)
 cd operator; npm test          # normalizer tests
 ```
 
@@ -23,7 +24,23 @@ fall back to system monospace offline.
   answer; a hint, not proof).
 - **Flares**: the Bazaar's datamosh flare fires on `BOX POPPED` (origin 5xx) and `BOX DOWN`
   (origin flips from answering to 0/502/503/504). The matrix rain changes colour and speed too.
-- **Console** (bottom left): `help`, `focus <name>`, `all`, `who`, `flare [text]`, `rain`, `bang`, `clear`.
+- **Console** (bottom left): `help`, `focus <name>`, `all`, `who`, `sound`, `flare [text]`, `rain`, `bang`, `clear`.
+- **Sound**: chiptune blips per packet, a klaxon on box down, a jingle on a flag. Off by default;
+  click `SOUND OFF` in the header (browsers need that click before they allow audio).
+- **Flags**: with `CTFD_URL` + `CTFD_TOKEN` set, solves show as `FLAG CAPTURED` stamps and the first
+  solve of each challenge fires a `FIRST BLOOD` flare. A solve is tied to a diver when the CTFd
+  user name equals their handle in `players.json`.
+- **Kill chain** on each card: `R S A X P *` light up for recon, scan, auth, exploit, pop, solve.
+  These are the dashboard's own heuristics, not the NG-SIEM correlation rules.
+- **Badges**: `1ST` (first blood), `LOUD` (most scanner traffic), `GHOST` (exploits with no scanner
+  noise), `KICKER` (first to pop or drop a box), `OWL` (active before 05:00).
+- **Moods**: critters wear a hard hat while scanning, sweat while brute forcing a login, put on
+  shades after a pop, wear a crown for a minute after a flag, and sleep when idle.
+- **Player card**: focus a diver to open their card with tools, boxes, tricks and recent events.
+- **Rivalry**: `OVERTAKE` and `NEW LEADER` stamps for the top three, `TURF WAR` when two divers work
+  the same box within 10 seconds.
+- **Hot paths** under the feed (hidden in spoiler-safe mode), an idle screensaver where Ed doodles
+  after a quiet minute, and a cheat code.
 
 ## Data sources
 
@@ -35,6 +52,7 @@ browser over SSE. Config is env only (`.env`, see `.env.example`); nothing is ha
 | `mock` (default) | Fake players emitting raw Traefik lines through the real pipeline | nothing |
 | `ngsiem` | Polls the NG-SIEM search API (`/humio/api/v1/repositories/<repo>/queryjobs`) every 4s over a rolling 120s window, dedupes on `@id` | `FALCON_CLIENT_ID`, `FALCON_CLIENT_SECRET`, `FALCON_BASE_URL` (NG-SIEM scope) |
 | `tail` | Tails the Traefik JSON access log, locally or via `ssh` | `TAIL_FILE`, plus `TAIL_SSH=user@host` with key auth |
+| `replay` | Loops a `RECORD_FILE` capture at `REPLAY_SPEED` (default 10x) | `REPLAY_FILE` |
 
 The normalizer takes parser fields when present (`client.ip`, `ctf.tool`, `ctf.player`, `ctf.act`,
 `traefik.origin.status`, ...) and otherwise derives them from the raw Traefik fields with the same
@@ -57,5 +75,7 @@ file is re-read on every browser connect, so edit it and refresh the page.
 - Players behind one shared NAT IP are told apart on their instance hosts, but their hub/platform
   hits go to whichever of them was seen last on that IP.
 - POST bodies are not in the access log, so body-only exploits show as plain requests.
+- The CTFd solve feed is written against the documented API and exercised only through the mock;
+  it has not been run against the live CTFd.
 - No auth on the dashboard itself. Keep `HOST=127.0.0.1`, or put it behind something before
   exposing it. Use `SPOILER_SAFE=1` on a projector.

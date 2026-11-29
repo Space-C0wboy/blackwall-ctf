@@ -9,6 +9,8 @@ import { createPipeline } from './lib/normalize.js';
 import { startMock } from './lib/mock.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
+// KEY=VALUE arguments beat .env, so "node server.js SOURCE=mock" works in any shell.
+for (const a of process.argv.slice(2)) { const i = a.indexOf('='); if (i > 0) process.env[a.slice(0, i)] = a.slice(i + 1); }
 try { process.loadEnvFile(path.join(dir, '.env')); } catch { /* no .env: mock mode defaults */ }
 const env = process.env;
 const SOURCE = (env.SOURCE || 'mock').toLowerCase();
@@ -30,12 +32,19 @@ const backlog = [];
 let lastStatus = { ok: true, msg: 'starting' };
 const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
 const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE, scanRate: env.SCAN_RATE || '20/5' });
+const solves = [];
+// Recordings hold player IPs and request paths: keep them out of git (*.rec.jsonl is ignored).
+const rec = env.RECORD_FILE && SOURCE !== 'replay' ? fs.createWriteStream(path.resolve(dir, env.RECORD_FILE), { flags: 'a' }) : null;
+function emit(type, d) { // type: 'ev' (access event) | 'solve' (flag captured)
+  const log = type === 'ev' ? backlog : solves;
+  log.push(d);
+  if (log.length > (type === 'ev' ? 400 : 60)) log.shift();
+  rec?.write(JSON.stringify({ t: type, at: Date.now(), d }) + '\n');
+  for (const c of clients) send(c, type, d);
+}
 function push(raw) {
   const ev = ingest(raw);
-  if (!ev) return;
-  backlog.push(ev);
-  if (backlog.length > 400) backlog.shift();
-  for (const c of clients) send(c, 'ev', ev);
+  if (ev) emit('ev', ev);
 }
 function status(ok, msg) {
   if (lastStatus.ok === ok && lastStatus.msg === msg) return;
@@ -136,6 +145,56 @@ function tail() {
   }), 500);
 }
 
+// Replays a RECORD_FILE capture at REPLAY_SPEED, looping: the closing-ceremony highlight reel.
+async function replay() {
+  const file = path.resolve(dir, env.REPLAY_FILE || 'session.rec.jsonl');
+  const speed = Number(env.REPLAY_SPEED || 10);
+  let rows;
+  try { rows = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); }
+  catch (e) { return status(false, `replay file unreadable: ${e.message}`); }
+  if (!rows.length) return status(false, 'replay file is empty');
+  status(true, `replaying ${rows.length} events at ${speed}x`);
+  for (let n = 0; ; n++) {
+    const i = n % rows.length, r = rows[i];
+    await sleep(i ? Math.min(Math.max(r.at - rows[i - 1].at, 0) / speed, 2000) : 1500); // pause at each loop
+    emit(r.t === 'solve' ? 'solve' : 'ev', { ...r.d, id: `r${n}`, ts: Date.now() });
+  }
+}
+
+// Flag captures from CTFd. Needs an admin API token (Settings -> Access Tokens): only admins can
+// list submissions. Solves that predate startup are sent as history (old: true), never flared.
+async function ctfd() {
+  const base = env.CTFD_URL.replace(/\/$/, '');
+  const h = { authorization: `Token ${env.CTFD_TOKEN}`, 'content-type': 'application/json' };
+  const seenIds = new Set(), solved = new Set();
+  let page = 1, primed = false;
+  for (;;) {
+    try {
+      for (;;) {
+        const r = await fetch(`${base}/api/v1/submissions?type=correct&per_page=100&page=${page}`, { headers: h });
+        if (!r.ok) throw new Error(`CTFd submissions HTTP ${r.status}`);
+        const j = await r.json();
+        for (const s of j.data || []) {
+          if (seenIds.has(s.id)) continue;
+          seenIds.add(s.id);
+          const first = !solved.has(s.challenge_id);
+          solved.add(s.challenge_id);
+          emit('solve', {
+            id: `c${s.id}`, ts: Date.parse(s.date) || Date.now(), first, old: !primed,
+            user: String(s.user?.name || s.team?.name || `user ${s.user_id}`).slice(0, 40),
+            challenge: String(s.challenge?.name || `challenge ${s.challenge_id}`).slice(0, 60),
+          });
+        }
+        if (!j.meta?.pagination?.next) break;
+        page = j.meta.pagination.next;
+      }
+      if (!primed) console.log(`[ctfd] ok: watching solves (${seenIds.size} already on the board)`);
+      primed = true;
+    } catch (e) { console.error(`[ctfd] ERROR: ${e.message}`); }
+    await sleep(Number(env.CTFD_POLL_MS || 10000));
+  }
+}
+
 // ---- http -----------------------------------------------------------------------------------
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 http.createServer((req, res) => {
@@ -144,6 +203,7 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, names: loadNames(), status: lastStatus });
     for (const ev of backlog) send(res, 'ev', ev);
+    for (const s of solves) send(res, 'solve', { ...s, old: true });
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
@@ -157,4 +217,6 @@ setInterval(() => { for (const c of clients) c.write(': hb\n\n'); }, 20000);
 
 if (SOURCE === 'ngsiem') ngsiem();
 else if (SOURCE === 'tail') tail();
-else { startMock(push); status(true, 'simulation'); }
+else if (SOURCE === 'replay') replay();
+else { startMock(push, (s) => emit('solve', s)); status(true, 'simulation'); }
+if (env.CTFD_URL && env.CTFD_TOKEN && SOURCE !== 'replay') ctfd();

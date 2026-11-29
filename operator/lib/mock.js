@@ -36,7 +36,9 @@ const SCENES = {
 const QUIET = ['browse', 'browse', 'platform', 'nosqli', 'idor', 'graphql', 'crash', 'sealed'];
 const LOUD = ['dirbust', 'sqlmap', 'nuclei', 'brute', 'dirbust', 'boxdown'];
 
-export function startMock(push) {
+export function startMock(push, solve) {
+  const CHALS = ['Invite Gate', 'Roster Dump', 'Wire Fraud', 'Dead Drop', 'Cold Backup'], taken = new Set();
+  let sid = 0;
   setInterval(() => {
     const now = Date.now();
     for (const p of PLAYERS) {
@@ -54,6 +56,11 @@ export function startMock(push) {
         }), t);
       }
       p.busy = now + t + N(1500, 6000);
+      if (Math.random() < 0.06) { // a flag now and then, so first blood and the jingle can be demoed
+        const challenge = R(CHALS), first = !taken.has(challenge);
+        taken.add(challenge);
+        setTimeout(() => solve({ id: `m${++sid}`, ts: Date.now(), player: p.id, user: 'mock', challenge, first }), t);
+      }
     }
   }, 250);
 }
