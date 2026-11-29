@@ -324,7 +324,7 @@
     o = { key, handle: String(handle).slice(0, 18), color: s.color, base: s.canvas, sprite: disp, first: Date.now(), solves: 0, popUntil: 0, crownUntil: 0,
       tools: new Set(), ais: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], miles: [], mins: new Map(), landed: 0, sig: -1, progAt: 0, sinceProg: 0, req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
     const c = o.card = el('button', 'op'); c.type = 'button';
-    const main = el('div'), h1 = el('div', 'op-h'), nm = el('span', '', o.handle);
+    const main = el('div'), h1 = el('div', 'op-h'), nm = o.nmEl = el('span', '', o.handle);
     nm.style.color = o.color;
     h1.append(nm, o.stEl = el('span', 'op-st'), o.bdEl = el('span', 'op-bd'));
     const row = el('div', 'op-row'); o.chEl = el('span', 'op-chain'); o.chEl.title = STAGES === RULE_STAGES ? 'NG-SIEM rules fired: Gate brute force, Discovery scan, NoSQL injection, Vault IDOR, Backup exfil, Login brute force, Operator console, X = sysop RCE probe, AI agent, + other, flag' : 'kill chain: recon, scan, auth, exploit, pop, solve';
@@ -839,12 +839,22 @@
   const es = new EventSource('/events');
   const setLink = (ok, msg) => { const n = $('#link'); n.textContent = ok ? 'LINK UP' : 'LINK LOST'; n.title = msg || ''; n.classList.toggle('bad', !ok); if (!ok && msg) ed('link trouble: ' + msg, true); };
   es.addEventListener('hello', (e) => {
-    const h = JSON.parse(e.data); names = h.names || {}; fire('hello', h); spoiler = !!h.spoilerSafe || cfg.projector; if (h.rules && !ops.size) STAGES = RULE_STAGES; settleAt = performance.now() + 4000;
+    const h = JSON.parse(e.data); rename(h.names); fire('hello', h); spoiler = !!h.spoilerSafe || cfg.projector; if (h.rules && !ops.size) STAGES = RULE_STAGES; settleAt = performance.now() + 4000;
     const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source === 'replay' ? 'REPLAY' : h.source.toUpperCase() + ' LIVE'; if (spoiler) s.textContent += ' · PROJECTOR'; s.classList.toggle('live', h.source !== 'mock' && h.source !== 'replay');
     setLink(h.status.ok, h.status.msg);
     ready = false; // backlog arrives first: count it, do not animate it. 'synced' marks its end
     if (h.status.ok) ed(h.source === 'mock' ? 'simulation mode! fake divers, real vibes.' : 'jacked into the SIEM. Ed is watching~', true);
   });
+  // Handles can arrive late (the server works them out from CTFd solves): rename divers already on screen.
+  function rename(map) {
+    names = map || {};
+    for (const o of ops.values()) {
+      const n = names[o.key] || names[o.ip];
+      if (!n || String(n).slice(0, 18) === o.handle) continue;
+      o.handle = String(n).slice(0, 18); o.nmEl.textContent = o.handle; dirty = true;
+    }
+  }
+  es.addEventListener('names', (e) => { rename(JSON.parse(e.data)); ed('Ed worked out who somebody is from their flags~', true); });
   es.addEventListener('synced', () => { ready = true; });
   es.addEventListener('ev', (e) => onEvent(JSON.parse(e.data), ready));
   es.addEventListener('rule', (e) => { const r = JSON.parse(e.data); onRule(r, ready && !r.old); });

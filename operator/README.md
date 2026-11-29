@@ -149,6 +149,13 @@ scoreboard, kill chains, flags and rule hits. A browser that connects or reloads
 
 ## Player handles
 
+With `CTFD_URL` and `CTFD_TOKEN` set, handles fill in on their own. CTFd does not say which
+instance belongs to which user, so the server infers it: when CTFd records a solve, the one
+instance that was busy in the 10 seconds before it belongs to that user, and two solves that
+agree make a name. Divers already on screen are renamed live. A player with fewer than two solves
+since the journal began keeps a generated name, and anything in `players.json` overrides a guess.
+
+
 Copy `players.example.json` to `players.json` (gitignored) and map player id (the `p...` label in
 the instance host) or client IP to a handle. Entries left blank keep their generated name. The
 file is re-read on every browser connect, so edit it and refresh the page.

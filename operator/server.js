@@ -23,8 +23,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Handle map, re-read on every browser connect so an edit only needs a page refresh.
 const PLAYERS = path.resolve(dir, env.PLAYERS_FILE || 'players.json');
 function loadNames() {
-  try { return JSON.parse(fs.readFileSync(PLAYERS, 'utf8')); }
-  catch (e) { if (e.code !== 'ENOENT') console.error(`players file unreadable: ${e.message}`); return {}; }
+  let file = {};
+  try { file = JSON.parse(fs.readFileSync(PLAYERS, 'utf8')); }
+  catch (e) { if (e.code !== 'ENOENT') console.error(`players file unreadable: ${e.message}`); }
+  const out = { ...autoNames }; // names inferred from CTFd solves; anything typed into the file wins
+  for (const [k, v] of Object.entries(file)) if (v) out[k] = v;
+  return out;
 }
 
 // ---- fan-out --------------------------------------------------------------------------------
@@ -232,6 +236,29 @@ async function replay() {
   }
 }
 
+// Automatic handles. CTFd does not say which instance belongs to which user, and the instance id is
+// not derived from the name, so it is inferred: when CTFd records a solve, the one instance that was
+// busy in the 10 seconds before it belongs to that user. Two agreeing solves make a name.
+// shortcut: needs one solve pair per player and can be fooled if two players always solve in step;
+// players.json always wins, so a wrong guess is fixed by one line there.
+const votes = new Map(), autoNames = {};
+function nameVote(user, ts) {
+  const who = new Set();
+  for (let i = backlog.length - 1; i >= 0 && backlog[i].ts > ts - 10000; i--) {
+    const e = backlog[i];
+    if (e.ts <= ts + 1000 && e.player && e.box !== 'platform') who.add(e.player);
+  }
+  if (who.size !== 1) return; // nobody, or more than one diver busy: no evidence either way
+  const [pid] = who, k = `${user}\n${pid}`;
+  votes.set(k, (votes.get(k) || 0) + 1);
+  const mine = votes.get(k), rival = [...votes].some(([o, n]) => o !== k && n >= mine && (o.startsWith(user + '\n') || o.endsWith('\n' + pid)));
+  if (mine < 2 || rival || autoNames[pid] === user) return;
+  autoNames[pid] = user;
+  console.log(`[names] ${pid} is "${user}" (${mine} solves line up with that instance)`);
+  const names = loadNames();
+  for (const c of clients) send(c, 'names', names);
+}
+
 // Flag captures from CTFd. An admin token (Settings -> Access Tokens) lists every correct submission in
 // one call. A player's token cannot, so it falls back to what any logged-in player may read: the
 // scoreboard, then each scoring account's solves. Solves that predate startup are history (old: true).
@@ -278,6 +305,9 @@ async function ctfd() {
         seenIds.add(id);
         const first = !solved.has(v.challenge_id);
         solved.add(v.challenge_id);
+        const who = String(v.user?.name || '').slice(0, 40), at = Date.parse(v.date);
+        // live solves wait a minute so the SIEM has delivered the requests that led up to them
+        if (who && at) { if (primed) setTimeout(nameVote, 60000, who, at); else nameVote(who, at); }
         emit('solve', {
           id: `c${id}`, ts: Date.parse(v.date) || Date.now(), first, old: !primed,
           user: String(v.user?.name || v.team?.name || `user ${v.user_id}`).slice(0, 40),
