@@ -41,11 +41,12 @@ rules as `custom-DC205-Traefik` v1.3.0. So it works today on v1.2.0, on v1.3.0, 
 
 ## Known limits
 
-- NG-SIEM mode is written against the documented API but has not been run against the live
-  tenant yet. Expect a few seconds of ingest lag on top of the poll interval.
+- NG-SIEM mode is verified against the live tenant (2026-11-28). Expect a few seconds of ingest
+  lag on top of the poll interval.
 - It keeps the newest 1000 events per poll, so a heavy scanner flood is sampled, not complete.
-- Acts only light up when the event says which act it is (`ctf.act`, "act1" in the
-  router/host/path, or `ACT_MAP`). Otherwise traffic lands on the `???` box.
+- Acts light up when the event says which act it is (`ctf.act`, "act1" in the router/host/path,
+  or `ACT_MAP`). Otherwise traffic goes to a box named after the service role (live services are
+  `bw-p<player>-<role>`, so `HUB`), or to `???` when Traefik had no router for the request.
 - Players behind one shared NAT IP are told apart on their instance hosts, but their hub/platform
   hits go to whichever of them was seen last on that IP.
 - POST bodies are not in the access log, so body-only exploits show as plain requests.

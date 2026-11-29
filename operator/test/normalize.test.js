@@ -56,3 +56,11 @@ test('spoiler-safe mode masks the query and the technique', () => {
   const ev = createPipeline({ spoilerSafe: true })(raw({ RequestPath: '/api/runners/deep/er?q[$ne]=zzz' }));
   assert.deepEqual([ev.path, ev.query, ev.tags, ev.kind], ['/api/runners', '▒▒▒', ['exploit'], 'exploit']);
 });
+
+test('live shape: bw-p<id>-hub service becomes its own box; unrouted noise is never "down"', () => {
+  const p = createPipeline();
+  const a = p(raw({ RequestHost: 'hub-p1aac77d95f31.ctf.dc205.org', ServiceName: 'bw-p1aac77d95f31-hub@docker' }));
+  assert.deepEqual([a.player, a.box], ['p1aac77d95f31', 'svc:hub']);
+  const n = p(raw({ RequestHost: 'speed.cloudflare.com', DownstreamStatus: 404, OriginStatus: 0 }));
+  assert.deepEqual([n.kind, n.flip, n.box], ['recon', null, 'wild']);
+});

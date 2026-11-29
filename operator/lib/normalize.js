@@ -66,14 +66,17 @@ export function createPipeline({ actMap = '', spoilerSafe = false } = {}) {
     if (!act) { const hay = `${router} ${service} ${host}`.toLowerCase(); act = (acts.find(([k]) => hay.includes(k.toLowerCase())) || [])[1]; }
     act = act ? String(Number(act) || act) : null;
 
-    const box = act ? `act${act}` : /^ctf\./i.test(host) ? 'platform' : 'wild';
+    // Live services are named "bw-p<player>-<role>" (e.g. role "hub"): with no act, the role is the box.
+    const role = (service.match(/^bw-p[0-9a-f]+-([a-z0-9-]{1,12})/i) || [])[1];
+    const box = act ? `act${act}` : /^ctf\./i.test(host) ? 'platform' : role ? `svc:${role.toLowerCase()}` : 'wild';
 
     const dq = decode(query), dp = decode(path);
     const tags = SIGS.filter(([, re, w]) => (w.includes('p') && re.test(dp)) || (w.includes('q') && re.test(dq))).map(([t]) => t);
 
     // Box health: origin unreachable (0/502/503/504) is "down"; the flip up->down is what flashes.
     const hk = service || host;
-    const isDown = origin !== undefined ? DOWN.has(origin) : status >= 502 && status <= 504;
+    // No service = Traefik had no router for it (internet noise, origin 0): that is not a box going down.
+    const isDown = !!service && (origin !== undefined ? DOWN.has(origin) : status >= 502 && status <= 504);
     const was = health.get(hk);
     let flip = null;
     if (isDown && was !== 'down') flip = 'down';

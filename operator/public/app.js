@@ -191,27 +191,42 @@
 
   // ================= state =================
   const BOXES = {
-    platform: { tab: 'HUB', name: 'CTFd PLATFORM', c: C.cyan, x: '9%', y: '5%', r: '-1.6deg', art: " .-=[ HUB ]=-.\n | o  o  o  o |\n '------------'" },
-    act1: { tab: 'ACT 1', name: 'BLACKWALL BAZAAR', c: C.green, x: '52%', y: '10%', r: '1.4deg', art: '  /\\/\\/\\/\\/\\/\\\n [ BAZAAR  $$ ]\n |_|_|__|_|_|_|' },
-    act2: { tab: 'ACT 2', name: 'THE REBOOT', c: C.amber, x: '22%', y: '40%', r: '.8deg', art: "  .----------.\n  | > _      |\n  '---[##]---'" },
-    act3: { tab: 'ACT 3', name: 'SEALED', c: '#a06bff', x: '58%', y: '56%', r: '-1.1deg', art: '   .-""""""-.\n  /   ????   \\\n  \\__SEALED__/' },
-    wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '12%', y: '72%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~', hidden: true },
+    platform: { tab: 'CTFD', name: 'SCOREBOARD', c: C.cyan, x: '5%', y: '3%', r: '-1.6deg', art: " .-=[ CTFD ]=-\n | o  o  o  o |\n '------------'" },
+    act1: { tab: 'ACT 1', name: 'BLACKWALL BAZAAR', c: C.green, x: '56%', y: '5%', r: '1.4deg', art: '  /\\/\\/\\/\\/\\/\\\n [ BAZAAR  $$ ]\n |_|_|__|_|_|_|' },
+    act2: { tab: 'ACT 2', name: 'THE REBOOT', c: C.amber, x: '63%', y: '40%', r: '.8deg', art: "  .----------.\n  | > _      |\n  '---[##]---'" },
+    act3: { tab: 'ACT 3', name: 'SEALED', c: '#a06bff', x: '36%', y: '64%', r: '-1.1deg', art: '   .-""""""-.\n  /   ????   \\\n  \\__SEALED__/' },
+    wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '12%', y: '72%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~' },
   };
   const ops = new Map(), seen = new Set(), cool = new Map();
   const stats = { scan: 0, xpl: 0, pop: 0, times: [] };
   let names = {}, focus = null, dirty = true;
   const once = (key, ms) => { const now = Date.now(); if ((cool.get(key) || 0) > now) return false; cool.set(key, now + ms); return true; };
 
-  for (const [k, b] of Object.entries(BOXES)) {
+  function mountBox(k, b) {
     Object.assign(b, { key: k, req: 0, xpl: 0, pop: 0, ice: 100, down: false, crackedUntil: 0 });
     const n = b.el = el('div', 'box');
     n.style.cssText = `--x:${b.x};--y:${b.y};--r:${b.r};--c:${b.c}`;
-    n.hidden = !!b.hidden;
+    n.hidden = true; // boxes appear when traffic first reaches them
     const meta = el('div', 'box-meta');
     meta.append(b.led = el('span', 'led', 'ONLINE'), b.hits = el('b', '', '0'));
     n.append(el('div', 'box-tab', b.tab), el('pre', 'box-art', b.art), el('div', 'box-name', b.name), b.iceEl = el('div', 'box-ice'), meta);
     $('#boxes').append(n);
+    return b;
   }
+  for (const [k, b] of Object.entries(BOXES)) mountBox(k, b);
+  // Boxes the adapter names by service role ("svc:hub"). Capped: names come off the wire.
+  const SLOTS = [['27%', '30%', '-.9deg', C.cyan], ['68%', '72%', '1.2deg', C.tomato], ['3%', '36%', '.7deg', '#7dffcf'], ['30%', '2%', '-1.3deg', '#ff7ab8']];
+  const dyn = new Map();
+  function boxFor(key) {
+    if (Object.hasOwn(BOXES, key)) return BOXES[key];
+    if (dyn.has(key)) return dyn.get(key);
+    if (!key.startsWith('svc:') || dyn.size >= SLOTS.length) return BOXES.wild;
+    const [x, y, r, c] = SLOTS[dyn.size], name = key.slice(4).toUpperCase();
+    const b = mountBox(key, { tab: name, name: 'PLAYER INSTANCES', c, x, y, r, art: BOXES.act2.art });
+    dyn.set(key, b);
+    return b;
+  }
+  const allBoxes = () => [...Object.values(BOXES), ...dyn.values()];
 
   const ADJ = ['neon', 'glitch', 'turbo', 'static', 'pixel', 'chrome', 'laser', 'fuzzy', 'hyper', 'zero', 'mango', 'tofu', 'void', 'soda', 'mochi', 'rogue'];
   const ANI = ['tanuki', 'gecko', 'moth', 'corgi', 'axolotl', 'crow', 'ferret', 'mantis', 'otter', 'possum', 'koi', 'bat', 'lynx', 'newt', 'wasp', 'yak'];
@@ -336,7 +351,7 @@
   function onEvent(ev, live) {
     if (seen.has(ev.id)) return; // reconnects replay the server backlog
     seen.add(ev.id); if (seen.size > 6000) { let n = 3000; for (const k of seen) { seen.delete(k); if (!--n) break; } }
-    const op = getOp(ev), box = BOXES[ev.box] || BOXES.wild, v = { op: op.handle, box: box.tab, x: ev.tags[0] || ev.tool };
+    const op = getOp(ev), box = boxFor(String(ev.box)), v = { op: op.handle, box: box.tab, x: ev.tags[0] || ev.tool };
     const landed = ev.kind === 'exploit' && ev.status < 400;
     op.req++; op.last = Date.now(); op.kind = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
     const bi = Math.floor(op.last / 3000); if (bi !== op.bt) { const d = Math.min(bi - op.bt, 18); op.buckets.splice(0, d); while (op.buckets.length < 18) op.buckets.push(0); op.bt = bi; }
@@ -370,7 +385,7 @@
     const now = Date.now();
     $('#clock').textContent = hhmmss(now);
     while (stats.times.length && now - stats.times[0] > 60000) stats.times.shift();
-    for (const b of Object.values(BOXES)) { // ICE regrows unless the box is dark
+    for (const b of allBoxes()) { // ICE regrows unless the box is dark
       if (!b.down) b.ice = Math.min(100, b.ice + 0.6);
       const cracked = now < b.crackedUntil;
       b.el.classList.toggle('is-down', b.down); b.el.classList.toggle('is-cracked', cracked && !b.down);
@@ -396,8 +411,8 @@
     if (dirty) { dirty = false; $('#roster').replaceChildren(...list.slice(0, room).map((o) => o.card)); }
     $('#sOps').textContent = active; $('#sRate').textContent = stats.times.length;
     $('#sScan').textContent = stats.scan; $('#sXpl').textContent = stats.xpl; $('#sPop').textContent = stats.pop;
-    const top = Math.max(1, ...Object.values(BOXES).map((b) => b.req));
-    $('#acts').replaceChildren(...Object.values(BOXES).filter((b) => b.req).map((b) => {
+    const top = Math.max(1, ...allBoxes().map((b) => b.req));
+    $('#acts').replaceChildren(...allBoxes().filter((b) => b.req).map((b) => {
       const d = el('div'); d.append(el('b', '', b.tab + ' '), el('span', 'bar', bar(b.req / top, 12)), ` ${b.req} req · `, el('em', '', `${b.xpl} xpl`), ' · ', el('u', '', `${b.pop} pop`));
       return d;
     }));
