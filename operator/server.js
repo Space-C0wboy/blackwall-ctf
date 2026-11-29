@@ -424,6 +424,18 @@ const health = () => ({ source: SOURCE, evAge: H.evAt ? Date.now() - H.evAt : nu
 http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   if (!authed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Blackwall Operator", charset="UTF-8"' }).end('password required'); return; }
+  // Rehearsal aid: POST /sim?n=20 shows fake rule hits on every open screen. They are sent to browsers only,
+  // never journaled or kept, so a page reload clears them. The custom header keeps other web pages from firing it.
+  if (p === '/sim' && req.method === 'POST' && req.headers['x-sim']) {
+    const n = Math.min(50, Math.max(1, Number(new URL(req.url, 'http://x').searchParams.get('n')) || 10));
+    const who = [...new Set(backlog.slice(-3000).map((e) => e.player).filter(Boolean))];
+    if (!who.length) { res.writeHead(409).end('no divers seen yet
+'); return; }
+    for (let i = 0; i < n; i++) setTimeout(() => { const d = { id: `sim-${Date.now()}-${i}`, ts: Date.now(), rule: `SIM caught in the act #${i + 1}`, sev: 50, player: who[i % who.length], ip: '' }; for (const c of clients) send(c, 'rule', d); }, i * 900);
+    res.writeHead(202).end(`simulating ${n} rule hits across ${who.length} divers
+`);
+    return;
+  }
   if (p === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, rules: RULES_ON, names: loadNames(), status: lastStatus });

@@ -184,6 +184,12 @@ The normalizer takes parser fields when present (`client.ip`, `ctf.tool`, `ctf.p
 `traefik.origin.status`, ...) and otherwise derives them from the raw Traefik fields with the same
 rules as `custom-DC205-Traefik` v1.3.0. So it works today on v1.2.0, on v1.3.0, and on a raw tail.
 
+## Rehearsing
+
+`curl -X POST -H "x-sim: 1" "http://127.0.0.1:4205/sim?n=20"` plays 20 fake rule hits (labelled
+`SIM`) across the divers seen so far, on every open screen. They are never journaled, so a page
+reload clears them. Use it to see stamps, bolts, the bounty on Ed's account and the morale bump.
+
 ## Surviving a restart
 
 On a live source (`ngsiem` or `tail`) the server appends everything it shows to
