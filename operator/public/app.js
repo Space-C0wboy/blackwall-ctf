@@ -1,0 +1,439 @@
+/* BLACKWALL//OPERATOR client. Everything from the wire (paths, user agents, hosts) is attacker
+   controlled, so it only ever reaches the DOM through textContent or canvas fillText. */
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = (a) => a[(Math.random() * a.length) | 0];
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const C = { green: '#39ff14', cyan: '#00e5ff', magenta: '#ff2bd6', amber: '#ffb000', red: '#ff2b3e', tomato: '#ff5a36', cream: '#ffe9b0', dark: '#07090a' };
+  const KIND = { ok: '#1f8b4c', recon: '#2b8f9c', auth: C.cyan, scan: C.amber, exploit: C.magenta, pop: C.red, down: C.red };
+  const STATUS = { ok: 'LURKING', recon: 'POKING', auth: 'KNOCKING', scan: 'SCANNING', exploit: 'EXPLOITING', pop: 'POPPED IT', down: 'BROKE IT' };
+  const GLYPHS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ0123456789$#%&@ABCDEF'.split('');
+
+  // ================= pixel critters (procedural, one per diver) =================
+  const HUES = [C.green, C.cyan, C.magenta, C.amber, C.tomato, '#a06bff', '#7dffcf', '#ff7ab8'];
+  const HEAD = ['..XXXXXXXX..', '.XXXXXXXXXX.', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX', '.XXXXXXXXXX.', '..XXXXXXXX..', '...XX..XX...'];
+  const EARS = [
+    ['.X........X.', '.XX......XX.', '.XXX....XXX.'], // cat
+    ['.....A......', '.....X......', '.....X......'], // antenna
+    ['..XX....XX..', '..XX....XX..', '..XX....XX..'], // bunny
+    ['X..........X', 'XX........XX', '.XX......XX.'], // horns
+    ['............', '............', '..AAAAAAAA..'], // headphones
+    ['..X..X..X...', '.XXXXXXXXX.X', '.XXXXXXXXXX.'], // Ed's mop
+  ];
+  function critter(seed, ed) {
+    const h = hash(seed), bi = h % 8;
+    const body = ed ? C.tomato : HUES[bi];
+    const accent = ed ? C.amber : HUES[(bi + 1 + ((h >>> 3) % 7)) % 8];
+    const ears = ed ? 5 : (h >>> 6) % 5, eyes = (h >>> 9) % 3, mouth = (h >>> 12) % 3;
+    const c = document.createElement('canvas'); c.width = c.height = 12;
+    const x = c.getContext('2d');
+    const px = (col, row, color, w = 1, hh = 1) => { x.fillStyle = color; x.fillRect(col, row, w, hh); };
+    EARS[ears].concat(HEAD).forEach((r, y) => [...r].forEach((ch, i) => { if (ch !== '.') px(i, y, ch === 'A' ? accent : body); }));
+    px(0, 10, 'rgba(0,0,0,.28)', 12, 2);
+    x.globalCompositeOperation = 'destination-in'; // keep the shade inside the silhouette
+    const mask = document.createElement('canvas'); mask.width = mask.height = 12;
+    const mx = mask.getContext('2d');
+    EARS[ears].concat(HEAD).forEach((r, y) => [...r].forEach((ch, i) => { if (ch !== '.') mx.fillRect(i, y, 1, 1); }));
+    x.drawImage(mask, 0, 0); x.globalCompositeOperation = 'source-over';
+    if (ears === 4) { px(0, 6, accent, 1, 2); px(11, 6, accent, 1, 2); }
+    if (ed) { // goggles pushed up, happy eyes, huge grin
+      px(2, 4, C.amber, 8, 1); px(3, 4, C.cyan, 2, 1); px(7, 4, C.cyan, 2, 1);
+      [[2, 7], [3, 6], [4, 7], [7, 7], [8, 6], [9, 7]].forEach(([a, b]) => px(a, b, C.dark));
+      px(3, 8, C.dark, 6, 2); px(4, 8, '#fff', 4, 1);
+    } else {
+      if (eyes === 0) { px(3, 6, C.dark, 2, 2); px(7, 6, C.dark, 2, 2); px(3, 6, '#fff'); px(7, 6, '#fff'); }
+      else if (eyes === 1) { px(1, 6, accent, 10, 2); px(3, 6, C.dark, 2, 1); px(7, 6, C.dark, 2, 1); }
+      else { px(4, 5, '#fff', 4, 3); px(5, 6, C.dark, 2, 2); }
+      if (mouth === 0) { px(4, 8, C.dark); px(7, 8, C.dark); px(5, 9, C.dark, 2, 1); }
+      else if (mouth === 1) px(5, 9, C.dark, 2, 1);
+      else { px(4, 9, C.dark, 4, 1); px(5, 10, '#fff'); }
+      if (h & 0x8000 && bi !== 7) { px(1, 8, '#ff7ab8'); px(10, 8, '#ff7ab8'); }
+    }
+    return { canvas: c, color: body };
+  }
+
+  // ================= matrix rain (ported from the Bazaar's glitch.js, now mood-reactive) =================
+  const rain = (() => {
+    const cv = $('#matrix'), ctx = cv.getContext('2d'), fs = 14;
+    let drops = [], tint = null, tintUntil = 0, on = true, last = 0;
+    const resize = () => { cv.width = innerWidth; cv.height = innerHeight; drops = Array.from({ length: Math.floor(cv.width / fs) }, () => Math.floor(Math.random() * -40)); };
+    resize(); addEventListener('resize', resize);
+    function draw(now) {
+      requestAnimationFrame(draw);
+      if (!on || now - last < 55) return;
+      last = now;
+      const hot = now < tintUntil;
+      ctx.fillStyle = 'rgba(7,9,10,0.08)'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.font = fs + 'px monospace';
+      for (let i = 0; i < drops.length; i++) {
+        ctx.fillStyle = hot && Math.random() < 0.5 ? tint : Math.random() < 0.12 ? '#aaffcc' : '#1f8b4c';
+        ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * fs, drops[i] * fs);
+        if (drops[i] * fs > cv.height && Math.random() > 0.975) drops[i] = 0;
+        drops[i] += hot ? 2 : 1; // the rain speeds up when something lands
+      }
+    }
+    if (calm) { on = false; } requestAnimationFrame(draw);
+    return { surge(color, ms) { tint = color; tintUntil = performance.now() + ms; }, toggle() { on = !on; if (!on) ctx.clearRect(0, 0, cv.width, cv.height); return on; } };
+  })();
+
+  // ================= datamosh flare (Lamp's, lifted from the CTF and queued) =================
+  const fireFlare = (() => {
+    const CFG = { dens: 46, scale: 100, region: 40, aspect: 55, jit: 60, drag: 100, trail: 54, cglow: 53, tsplit: 24, ttear: 93, tjit: 100, fs: 4.8, dur: 2000 };
+    const PAL = ['#39ff14', '#00eaff', '#7a3cff', '#c840ff', '#ff2f9e', '#ff1f5e', '#14ff5a'];
+    const flare = el('div'); flare.id = 'flare';
+    const mosh = el('canvas'); mosh.id = 'mosh';
+    const wrap = el('div', 'fl-textwrap');
+    const [tCyan, tRed, tTear1, tTear2, tBase] = ['fl-cyan', 'fl-red', 'fl-tear', 'fl-tear', 'fl-base'].map((c) => el('span', 'fl-t ' + c));
+    wrap.append(el('div', 'fl-scrim'), tCyan, tRed, tTear1, tTear2, tBase);
+    flare.append(el('div', 'fl-dim'), mosh, wrap, el('div', 'fl-scan'));
+    document.body.append(flare);
+    const fctx = mosh.getContext('2d');
+    let W = 0, H = 0, blocks = [], running = false, startT = 0;
+    const queue = [];
+    const zone = () => { const base = Math.min(W, H) * (0.18 + CFG.region / 100 * 0.42); return { rw: base * (0.9 + CFG.aspect / 100 * 1.7), rh: base }; };
+    const newBlock = () => {
+      const s = CFG.scale / 100, m = Math.min(W, H), z = zone(), vert = Math.random() < 0.5;
+      let w = rnd(0.05, 0.14) * m * (0.5 + s), h = rnd(0.05, 0.14) * m * (0.5 + s);
+      if (vert) h *= 1.5; else w *= 1.5;
+      return { hx: W / 2 + rnd(-1, 1) * z.rw, hy: H / 2 + rnd(-1, 1) * z.rh, w, h, c: pick(PAL), a: rnd(0.2, 0.62), life: rnd(3, 20) | 0 };
+    };
+    function setText(t) {
+      for (const n of [tBase, tCyan, tRed, tTear1, tTear2]) n.textContent = t;
+      let px = CFG.fs * innerWidth / 100;
+      fctx.font = '700 ' + px + 'px Rajdhani, sans-serif';
+      const w = fctx.measureText(t).width + 4 * (t.length - 1);
+      if (w > innerWidth * 0.9) px *= innerWidth * 0.9 / w;
+      flare.style.setProperty('--fs', px.toFixed(1) + 'px');
+    }
+    function stop() { running = false; flare.classList.remove('on'); fctx.clearRect(0, 0, W, H); tTear1.style.opacity = tTear2.style.opacity = 0; if (queue.length) setTimeout(() => start(queue.shift()), 250); }
+    function frame(now) {
+      if (!running) return;
+      const t = (now - startT) / 1000;
+      if (now - startT > CFG.dur) return stop();
+      const z = zone(), cx = W / 2, cy = H / 2;
+      fctx.globalCompositeOperation = 'destination-out';
+      fctx.fillStyle = 'rgba(0,0,0,' + CFG.trail / 100 + ')'; fctx.fillRect(0, 0, W, H);
+      fctx.globalCompositeOperation = 'lighter';
+      const cg = CFG.cglow / 100, g = fctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(z.rw, z.rh) * 1.2);
+      g.addColorStop(0, 'rgba(57,255,20,' + 0.10 * cg + ')'); g.addColorStop(0.55, 'rgba(0,234,255,' + 0.05 * cg + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      fctx.fillStyle = g; fctx.fillRect(0, 0, W, H);
+      const jit = CFG.jit / 100;
+      for (const b of blocks) {
+        if (b.life > 0) b.life--; else if (Math.random() < jit * 0.28) Object.assign(b, newBlock());
+        fctx.globalAlpha = b.a; fctx.fillStyle = b.c;
+        fctx.fillRect((b.hx + rnd(-1, 1) * jit * 34 - b.w / 2) | 0, (b.hy + rnd(-1, 1) * jit * 34 - b.h / 2) | 0, b.w | 0, b.h | 0);
+      }
+      fctx.globalAlpha = 1; fctx.globalCompositeOperation = 'source-over';
+      const drag = CFG.drag / 100, n = 1 + ((drag * 6) | 0);
+      const x0 = clamp((cx - z.rw) | 0, 0, W), wid = Math.max(1, clamp((cx + z.rw) | 0, 0, W) - x0);
+      const y0 = clamp((cy - z.rh) | 0, 0, H), hgt = Math.max(1, clamp((cy + z.rh) | 0, 0, H) - y0);
+      for (let k = 0; k < n; k++) {
+        if (Math.random() < 0.5) { const bw = rnd(6, 30) | 0, bx = clamp((cx + rnd(-1, 1) * z.rw) | 0, 0, W - bw); fctx.drawImage(mosh, bx, y0, bw, hgt, bx, clamp(y0 + ((rnd(-1, 1) * drag * 130) | 0), -hgt, H), bw, hgt); }
+        else { const bh = rnd(6, 30) | 0, by = clamp((cy + rnd(-1, 1) * z.rh) | 0, 0, H - bh); fctx.drawImage(mosh, x0, by, wid, bh, clamp(x0 + ((rnd(-1, 1) * drag * 130) | 0), -wid, W), by, wid, bh); }
+      }
+      const split = CFG.tsplit;
+      const sx = Math.sin(t * 9) * split * 0.5 + (Math.random() < 0.12 ? rnd(-split, split) : Math.sin(t * 23) * split * 0.4);
+      const sy = Math.random() < 0.08 ? rnd(-split * 0.4, split * 0.4) : 0;
+      tCyan.style.transform = `translate(${-sx.toFixed(1)}px,${-sy.toFixed(1)}px)`;
+      tRed.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+      for (const t2 of [tTear1, tTear2]) {
+        if (Math.random() < CFG.ttear / 100 * 0.35) {
+          const lo = rnd(0, 70), band = rnd(8, 26);
+          t2.style.clipPath = `inset(${lo.toFixed(0)}% 0 ${(100 - lo - band).toFixed(0)}% 0)`;
+          t2.style.transform = `translateX(${(rnd(-1, 1) * split * 2.2) | 0}px)`;
+          t2.style.color = Math.random() < 0.5 ? '#00eaff' : '#39ff14'; t2.style.opacity = rnd(0.5, 1);
+        } else t2.style.opacity = 0;
+      }
+      tBase.style.transform = `translate(${Math.random() < 0.16 ? rnd(-5, 5) : 0}px,${Math.random() < 0.08 ? rnd(-3, 3) : 0}px)`;
+      requestAnimationFrame(frame);
+    }
+    function start(msg) {
+      W = mosh.width = innerWidth; H = mosh.height = innerHeight;
+      blocks = Array.from({ length: CFG.dens }, newBlock); setText(msg);
+      flare.classList.add('on'); running = true; startT = performance.now(); requestAnimationFrame(frame);
+      const shell = $('#shell'); shell.classList.remove('ice-glitch'); void shell.offsetWidth; shell.classList.add('ice-glitch');
+    }
+    return (msg) => { if (calm) return; if (running) { if (queue.length < 2) queue.push(msg); } else start(msg); };
+  })();
+
+  // ================= Ed (the defender riding shotgun) =================
+  const ed = (() => {
+    const face = $('#edFace'), out = $('#edSay');
+    face.append(critter('ed', true).canvas);
+    let timer, quietUntil = 0;
+    function say(text, force) {
+      const now = performance.now();
+      if (!force && now < quietUntil) return;
+      quietUntil = now + 3500;
+      clearInterval(timer); out.textContent = '';
+      let i = 0; timer = setInterval(() => { out.textContent = text.slice(0, ++i); if (i >= text.length) clearInterval(timer); }, 16);
+      face.classList.add('hype'); setTimeout(() => face.classList.remove('hype'), 900);
+    }
+    const IDLE = ['Ed is watching the wire~ nothing gets past the goggles.', 'quiet net. suspiciously quiet net.', 'counting packets... one packet, two packet...', 'the blackwall holds. for now!', 'type "help" down there if you get bored.'];
+    setInterval(() => say(pick(IDLE)), 17000);
+    return say;
+  })();
+  const LINES = {
+    join: ['new diver on the net: {op}! hi hi~', '{op} just jacked in. Ed sees you!'],
+    scan: ['Gotcha! {op} is running {x}. LOUD.', '{x} fingerprints all over {box}. hello {op}~', '{op} brought {x}. subtle as a brick.'],
+    exploit: ['ooh, {op} is trying {x} on {box}!', '{x} attempt logged. nice try, {op}~', 'Ed caught that: {x} from {op}.'],
+    landed: ['uh oh. that {x} from {op} got a clean answer back!', '{op} may have landed {x} on {box}. flagging it!'],
+    pop: ['BANG. {box} just coughed up a 5xx for {op}!', '{box} is throwing errors. {op}, what did you do?!'],
+    down: ['{box} went dark! origin is not answering.', 'box down! box down! {box} needs a hug (and a restart).'],
+    up: ['{box} is back online. phew~', 'origin answered again. {box} lives!'],
+  };
+  const quip = (k, v, force) => ed(pick(LINES[k]).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '?'), force);
+
+  // ================= state =================
+  const BOXES = {
+    platform: { tab: 'HUB', name: 'CTFd PLATFORM', c: C.cyan, x: '9%', y: '5%', r: '-1.6deg', art: " .-=[ HUB ]=-.\n | o  o  o  o |\n '------------'" },
+    act1: { tab: 'ACT 1', name: 'BLACKWALL BAZAAR', c: C.green, x: '52%', y: '10%', r: '1.4deg', art: '  /\\/\\/\\/\\/\\/\\\n [ BAZAAR  $$ ]\n |_|_|__|_|_|_|' },
+    act2: { tab: 'ACT 2', name: 'THE REBOOT', c: C.amber, x: '22%', y: '40%', r: '.8deg', art: "  .----------.\n  | > _      |\n  '---[##]---'" },
+    act3: { tab: 'ACT 3', name: 'SEALED', c: '#a06bff', x: '58%', y: '56%', r: '-1.1deg', art: '   .-""""""-.\n  /   ????   \\\n  \\__SEALED__/' },
+    wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '12%', y: '72%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~', hidden: true },
+  };
+  const ops = new Map(), seen = new Set(), cool = new Map();
+  const stats = { scan: 0, xpl: 0, pop: 0, times: [] };
+  let names = {}, focus = null, dirty = true;
+  const once = (key, ms) => { const now = Date.now(); if ((cool.get(key) || 0) > now) return false; cool.set(key, now + ms); return true; };
+
+  for (const [k, b] of Object.entries(BOXES)) {
+    Object.assign(b, { key: k, req: 0, xpl: 0, pop: 0, ice: 100, down: false, crackedUntil: 0 });
+    const n = b.el = el('div', 'box');
+    n.style.cssText = `--x:${b.x};--y:${b.y};--r:${b.r};--c:${b.c}`;
+    n.hidden = !!b.hidden;
+    const meta = el('div', 'box-meta');
+    meta.append(b.led = el('span', 'led', 'ONLINE'), b.hits = el('b', '', '0'));
+    n.append(el('div', 'box-tab', b.tab), el('pre', 'box-art', b.art), el('div', 'box-name', b.name), b.iceEl = el('div', 'box-ice'), meta);
+    $('#boxes').append(n);
+  }
+
+  const ADJ = ['neon', 'glitch', 'turbo', 'static', 'pixel', 'chrome', 'laser', 'fuzzy', 'hyper', 'zero', 'mango', 'tofu', 'void', 'soda', 'mochi', 'rogue'];
+  const ANI = ['tanuki', 'gecko', 'moth', 'corgi', 'axolotl', 'crow', 'ferret', 'mantis', 'otter', 'possum', 'koi', 'bat', 'lynx', 'newt', 'wasp', 'yak'];
+  function getOp(ev) {
+    const key = ev.player || ev.ip;
+    let o = ops.get(key);
+    if (o) return o;
+    if (ev.player && (o = ops.get(ev.ip))) { ops.delete(ev.ip); o.key = key; ops.set(key, o); return o; } // seen by ip first, now we know who it is
+    const h = hash(key);
+    let handle = names[key] || names[ev.ip] || `${ADJ[h % 16]}-${ANI[(h >>> 4) % 16]}`;
+    if ([...ops.values()].some((p) => p.handle === handle)) handle += '-' + (h >>> 24).toString(16);
+    const s = critter(key);
+    o = { key, handle: String(handle).slice(0, 18), color: s.color, sprite: s.canvas, req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
+    const c = o.card = el('button', 'op'); c.type = 'button';
+    const main = el('div'), h1 = el('div', 'op-h'), nm = el('span', '', o.handle);
+    nm.style.color = o.color;
+    h1.append(nm, o.stEl = el('span', 'op-st'));
+    main.append(h1, o.subEl = el('div', 'op-sub'), o.spEl = el('div', 'op-spark'));
+    o.nEl = el('div', 'op-n');
+    c.append(o.rankEl = el('span', 'op-rank'), s.canvas, main, o.nEl);
+    c.addEventListener('click', () => setFocus(focus === o.key ? null : o.key));
+    ops.set(key, o);
+    return o;
+  }
+  function setFocus(key) {
+    focus = key; dirty = true;
+    for (const n of $('#feed').children) n.classList.toggle('dim', !!key && n.dataset.k !== key);
+    ed(key ? `locked on ${ops.get(key).handle}. Ed is staring.` : 'watching everybody again~', true);
+  }
+
+  // ================= the wire: packets flying from divers to boxes =================
+  const wire = (() => {
+    const cv = $('#wire'), ctx = cv.getContext('2d');
+    let dpr = 1; const packets = [], bursts = [], rects = new Map();
+    const resize = () => { dpr = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px'; rects.clear(); };
+    resize(); addEventListener('resize', resize);
+    const rect = (node) => { // cached: a scanner flood must not force layout per event
+      const now = performance.now(); let r = rects.get(node);
+      if (!r || now - r.t > 400) { const b = node.getBoundingClientRect(); r = { t: now, x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, top: b.top, bottom: b.bottom }; rects.set(node, r); }
+      return r;
+    };
+    function spawn(op, box, kind, label) {
+      if (calm || document.hidden || packets.length > 240) return;
+      const list = rect($('#roster')), a = op.card.isConnected ? rect(op.sprite) : list, b = rect(box.el);
+      const big = kind === 'exploit' || kind === 'pop' || kind === 'down';
+      const x0 = a.x, y0 = clamp(a.y, list.top, list.bottom), x1 = b.x + rnd(-.3, .3) * b.w, y1 = b.y + rnd(-.3, .3) * b.h;
+      packets.push({ x0, y0, x1, y1, cx: (x0 + x1) / 2 + rnd(-60, 60), cy: (y0 + y1) / 2 + rnd(-140, 140), t: 0, dur: big ? rnd(900, 1300) : rnd(450, 900),
+        color: KIND[kind], big, label, box, kind, key: op.key, g: pick(GLYPHS), trail: [] });
+    }
+    let last = performance.now();
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(now - last, 60); last = now;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, innerWidth, innerHeight);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let i = packets.length - 1; i >= 0; i--) {
+        const p = packets[i]; p.t += dt / p.dur;
+        const t = Math.min(p.t, 1), u = 1 - t;
+        const x = u * u * p.x0 + 2 * u * t * p.cx + t * t * p.x1, y = u * u * p.y0 + 2 * u * t * p.cy + t * t * p.y1;
+        p.trail.push(x, y); if (p.trail.length > (p.big ? 28 : 12)) p.trail.splice(0, 2);
+        const alpha = focus && p.key !== focus ? 0.12 : 1;
+        ctx.strokeStyle = p.color; ctx.lineWidth = p.big ? 2 : 1;
+        for (let j = 2; j < p.trail.length; j += 2) { ctx.globalAlpha = alpha * (j / p.trail.length) * (p.big ? .8 : .45); ctx.beginPath(); ctx.moveTo(p.trail[j - 2], p.trail[j - 1]); ctx.lineTo(p.trail[j], p.trail[j + 1]); ctx.stroke(); }
+        ctx.globalAlpha = alpha; ctx.fillStyle = p.big ? '#fff' : p.color;
+        ctx.font = (p.big ? 20 : 13) + 'px "DotGothic16", monospace';
+        if (p.big) { ctx.shadowColor = p.color; ctx.shadowBlur = 14; }
+        if (Math.random() < .2) p.g = pick(GLYPHS);
+        ctx.fillText(p.g, x, y); ctx.shadowBlur = 0;
+        if (p.t >= 1) {
+          packets.splice(i, 1);
+          if (bursts.length < 80) bursts.push({ x, y, t: 0, color: p.color, big: p.big, label: alpha === 1 ? p.label : null });
+          if (p.big) { const n = p.box.el; n.classList.remove('hit'); void n.offsetWidth; n.classList.add('hit'); }
+        }
+      }
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const b = bursts[i]; b.t += dt / (b.big ? 900 : 380);
+        if (b.t >= 1) { bursts.splice(i, 1); continue; }
+        ctx.globalAlpha = 1 - b.t; ctx.strokeStyle = b.color; ctx.lineWidth = b.big ? 2 : 1;
+        const r = (b.big ? 46 : 14) * b.t;
+        ctx.strokeRect(b.x - r, b.y - r, r * 2, r * 2); // square rings: it is a terminal, after all
+        if (b.label) { ctx.fillStyle = b.color; ctx.font = '22px "VT323", monospace'; ctx.fillText(b.label.toUpperCase(), b.x, b.y - 26 - b.t * 40); }
+      }
+      ctx.globalAlpha = 1;
+    }
+    requestAnimationFrame(frame);
+    return spawn;
+  })();
+
+  // ================= stamps (attack-type callouts) =================
+  function stamp(title, sub, color, big) {
+    const box = $('#stamps'), n = el('div', 'stamp' + (big ? ' big' : ''));
+    n.style.cssText = `--c:${color};--r:${rnd(-4, 4).toFixed(1)}deg`;
+    n.append(el('b', '', title), el('span', '', sub));
+    box.prepend(n);
+    while (box.children.length > 4) box.lastChild.remove();
+    setTimeout(() => n.remove(), 5200);
+  }
+
+  // ================= feed =================
+  const feed = $('#feed'); let lastLn = null;
+  const hhmmss = (ts) => new Date(ts).toTimeString().slice(0, 8);
+  function feedLine(ev, op) {
+    const tag = ev.flip === 'down' ? 'box down' : ev.kind === 'pop' ? '5xx' : ev.tags[0] || ev.tool || (ev.kind === 'auth' ? 'login' : '');
+    const ck = `${op.key}|${ev.kind}|${tag}|${ev.box}`;
+    const text = ev.path + (ev.query ? '?' + ev.query : '');
+    if (lastLn && lastLn.ck === ck && ev.ts - lastLn.ts < 2500 && lastLn.node.isConnected) { // collapse floods into one counting line
+      lastLn.n++; lastLn.ts = ev.ts; lastLn.p.textContent = text; lastLn.s.textContent = ev.status; lastLn.s.className = 's s' + String(ev.status)[0]; lastLn.x.textContent = '×' + lastLn.n;
+      return;
+    }
+    const n = el('div', 'ln k-' + ev.kind); n.dataset.k = op.key;
+    if (focus && focus !== op.key) n.classList.add('dim');
+    const who = el('span', 'who', op.handle); who.style.color = op.color;
+    const p = el('span', 'p', text), s = el('span', 's s' + String(ev.status)[0], ev.status), x = el('span', 'x');
+    n.append(el('span', 't', hhmmss(ev.ts)), who, el('span', 'm', ev.method.slice(0, 4)), p, s, el('span', 'tg', tag), x);
+    n.title = `${ev.ip}  ${ev.host}  ${ev.box}`;
+    feed.append(n);
+    while (feed.children.length > 70) feed.firstChild.remove();
+    lastLn = { ck, ts: ev.ts, node: n, p, s, x, n: 1 };
+  }
+
+  // ================= event intake =================
+  function onEvent(ev, live) {
+    if (seen.has(ev.id)) return; // reconnects replay the server backlog
+    seen.add(ev.id); if (seen.size > 6000) { let n = 3000; for (const k of seen) { seen.delete(k); if (!--n) break; } }
+    const op = getOp(ev), box = BOXES[ev.box] || BOXES.wild, v = { op: op.handle, box: box.tab, x: ev.tags[0] || ev.tool };
+    const landed = ev.kind === 'exploit' && ev.status < 400;
+    op.req++; op.last = Date.now(); op.kind = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
+    const bi = Math.floor(op.last / 3000); if (bi !== op.bt) { const d = Math.min(bi - op.bt, 18); op.buckets.splice(0, d); while (op.buckets.length < 18) op.buckets.push(0); op.bt = bi; }
+    op.buckets[17]++;
+    box.req++; box.el.hidden = false;
+    stats.times.push(op.last);
+    if (ev.kind === 'scan') { op.scan++; stats.scan++; op.heat += 0.05; }
+    if (ev.kind === 'exploit') { op.xpl++; box.xpl++; stats.xpl++; op.heat += landed ? 8 : 3; box.ice = Math.max(0, box.ice - (landed ? 12 : 5)); }
+    if (ev.kind === 'pop') { op.pop++; box.pop++; stats.pop++; op.heat += 15; box.ice = Math.max(0, box.ice - 30); box.crackedUntil = Date.now() + 5000; }
+    if (ev.flip === 'down') { box.down = true; box.ice = 0; op.heat += 10; }
+    if (ev.flip === 'up') box.down = false;
+    op.heat += 0.02; dirty = true;
+    feedLine(ev, op);
+    if (!live) { op.fresh = false; return; }
+
+    wire(op, box, ev.kind, landed || ev.kind === 'pop' ? v.x || '5xx' : null);
+    if (op.fresh) { op.fresh = false; quip('join', v); }
+    if (ev.tool && once(`tool|${op.key}|${ev.tool}`, 25000)) { stamp(`${ev.tool} detected`, `${op.handle} -> ${box.tab}`, C.amber); quip('scan', v); rain.surge(C.amber, 1500); }
+    if (ev.kind === 'exploit' && once(`xpl|${op.key}|${v.x}|${landed}`, 8000)) {
+      stamp(`${v.x} ${landed ? 'landed?' : 'attempt'}`, `${op.handle} -> ${box.tab} (${ev.status})`, landed ? C.magenta : C.cyan, landed);
+      quip(landed ? 'landed' : 'exploit', v, landed); rain.surge(C.magenta, landed ? 2500 : 900);
+    }
+    if (ev.kind === 'pop' && once(`pop|${box.key}`, 15000)) { fireFlare(`BOX POPPED // ${box.tab}`); stamp('5xx: box popped?', `${op.handle} -> ${box.tab}`, C.red, true); quip('pop', v, true); rain.surge(C.red, 3000); }
+    if (ev.flip === 'down') { fireFlare(`BOX DOWN // ${box.tab}`); stamp('box down', `${box.tab} origin unreachable`, C.red, true); quip('down', v, true); rain.surge(C.red, 4000); }
+    if (ev.flip === 'up') { stamp('back online', box.tab, C.green); quip('up', v, true); }
+  }
+
+  // ================= render (4Hz, only what changed) =================
+  const SPARK = ' ▁▂▃▄▅▆▇█', bar = (f, n = 10) => '█'.repeat(Math.round(f * n)).padEnd(n, '░');
+  function render() {
+    const now = Date.now();
+    $('#clock').textContent = hhmmss(now);
+    while (stats.times.length && now - stats.times[0] > 60000) stats.times.shift();
+    for (const b of Object.values(BOXES)) { // ICE regrows unless the box is dark
+      if (!b.down) b.ice = Math.min(100, b.ice + 0.6);
+      const cracked = now < b.crackedUntil;
+      b.el.classList.toggle('is-down', b.down); b.el.classList.toggle('is-cracked', cracked && !b.down);
+      b.led.textContent = b.down ? 'DOWN' : cracked ? 'CRACKED' : b.ice < 60 ? 'UNDER FIRE' : 'ONLINE';
+      b.iceEl.textContent = `ICE ${bar(b.ice / 100)} ${String(Math.round(b.ice)).padStart(3)}%`;
+      b.hits.textContent = b.req;
+    }
+    const list = [...ops.values()].sort((a, b) => b.heat - a.heat || b.last - a.last);
+    let active = 0;
+    const room = Math.max(3, Math.floor($('#roster').clientHeight / 58));
+    list.forEach((o, i) => {
+      const idle = now - o.last, live = idle < 6000; if (idle < 60000) active++;
+      const bi = Math.floor(now / 3000); if (bi !== o.bt) { const d = Math.min(bi - o.bt, 18); o.buckets.splice(0, d); while (o.buckets.length < 18) o.buckets.push(0); o.bt = bi; }
+      const max = Math.max(4, ...o.buckets);
+      o.rankEl.textContent = i + 1;
+      o.stEl.textContent = live ? STATUS[o.kind] : idle < 60000 ? 'IDLE' : 'ZZZ';
+      o.stEl.className = 'op-st' + (live ? ' st-' + o.kind : '');
+      o.subEl.textContent = [o.ip, o.box, o.tool].filter(Boolean).join(' · ');
+      o.spEl.textContent = o.buckets.map((n) => SPARK[Math.ceil(n / max * 8)]).join('');
+      o.nEl.textContent = Math.round(o.heat); o.nEl.append(el('small', '', `${o.req}r ${o.xpl}x ${o.pop}p`));
+      o.card.className = 'op' + (live ? ' live' : '') + (idle > 60000 ? ' away' : '') + (focus === o.key ? ' focus' : '');
+    });
+    if (dirty) { dirty = false; $('#roster').replaceChildren(...list.slice(0, room).map((o) => o.card)); }
+    $('#sOps').textContent = active; $('#sRate').textContent = stats.times.length;
+    $('#sScan').textContent = stats.scan; $('#sXpl').textContent = stats.xpl; $('#sPop').textContent = stats.pop;
+    const top = Math.max(1, ...Object.values(BOXES).map((b) => b.req));
+    $('#acts').replaceChildren(...Object.values(BOXES).filter((b) => b.req).map((b) => {
+      const d = el('div'); d.append(el('b', '', b.tab + ' '), el('span', 'bar', bar(b.req / top, 12)), ` ${b.req} req · `, el('em', '', `${b.xpl} xpl`), ' · ', el('u', '', `${b.pop} pop`));
+      return d;
+    }));
+  }
+  setInterval(render, 250);
+
+  // ================= console =================
+  const CMDS = {
+    help: () => 'focus <name> | all | who | flare [text] | rain | bang | clear',
+    who: () => [...ops.values()].sort((a, b) => b.heat - a.heat).slice(0, 5).map((o) => `${o.handle}:${Math.round(o.heat)}`).join('  ') || 'nobody yet!',
+    all: () => (setFocus(null), null),
+    focus: (a) => { const o = [...ops.values()].find((p) => p.handle.startsWith(a)); if (!o) return `no diver called "${a}"`; setFocus(o.key); return null; },
+    flare: (a) => (fireFlare(a || 'TRACE SPIKE'), 'bzzzt!'),
+    rain: () => (rain.toggle() ? 'rain on~' : 'rain off. boo.'),
+    bang: () => (rain.surge(C.tomato, 2500), 'Bang.'),
+    clear: () => (feed.replaceChildren(), 'wiped the wire.'),
+  };
+  $('#cmd').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const [c, ...rest] = e.target.value.trim().toLowerCase().split(/\s+/); e.target.value = '';
+    if (!c) return;
+    const r = CMDS[c] ? CMDS[c](rest.join(' ').slice(0, 40)) : `Ed does not know "${c.slice(0, 20)}". try help`;
+    if (r) ed(r, true);
+  });
+
+  // ================= link =================
+  const es = new EventSource('/events'); let ready = false;
+  const setLink = (ok, msg) => { const n = $('#link'); n.textContent = ok ? 'LINK UP' : 'LINK LOST'; n.title = msg || ''; n.classList.toggle('bad', !ok); if (!ok && msg) ed('link trouble: ' + msg, true); };
+  es.addEventListener('hello', (e) => {
+    const h = JSON.parse(e.data); names = h.names || {};
+    const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source.toUpperCase() + ' LIVE' + (h.spoilerSafe ? ' · SPOILER-SAFE' : ''); s.classList.toggle('live', h.source !== 'mock');
+    setLink(h.status.ok, h.status.msg);
+    ready = false; setTimeout(() => { ready = true; }, 600); // backlog arrives first: count it, do not animate it
+    if (h.status.ok) ed(h.source === 'mock' ? 'simulation mode! fake divers, real vibes.' : 'jacked into the SIEM. Ed is watching~', true);
+  });
+  es.addEventListener('ev', (e) => onEvent(JSON.parse(e.data), ready));
+  es.addEventListener('status', (e) => { const s = JSON.parse(e.data); setLink(s.ok, s.msg); });
+  es.onerror = () => setLink(false, 'adapter unreachable, retrying');
+})();

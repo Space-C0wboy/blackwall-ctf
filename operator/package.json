@@ -1,0 +1,7 @@
+{
+  "name": "blackwall-operator",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=21.7" },
+  "scripts": { "start": "node server.js", "test": "node --test" }
+}

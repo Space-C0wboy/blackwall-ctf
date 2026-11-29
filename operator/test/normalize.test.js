@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPipeline } from '../lib/normalize.js';
+
+const raw = (o) => ({ StartUTC: '2026-11-28T18:01:02.123Z', ClientHost: '203.0.113.9', RequestMethod: 'GET', RequestHost: 'ctf.dc205.org', RequestPath: '/', DownstreamStatus: 200, ...o });
+
+test('parser test case 1: raw line gets XFF client ip, tool, player, act', () => {
+  const ev = createPipeline()(raw({
+    RequestHost: '0b7e3f2a-1c4d-4e5f-9a8b-7c6d5e4f3a2b.ctf.dc205.org', RequestPath: '/act2/search?q=1%27+OR+1=1',
+    DownstreamStatus: 500, OriginStatus: 500, ServiceName: 'bazaar@docker',
+    'request_User-Agent': 'sqlmap/1.8.2#stable', 'request_X-Forwarded-For': '198.51.100.7, 10.0.0.2',
+  }));
+  assert.equal(ev.ip, '198.51.100.7');
+  assert.equal(ev.tool, 'sqlmap');
+  assert.equal(ev.player, '0b7e3f2a-1c4d-4e5f-9a8b-7c6d5e4f3a2b');
+  assert.equal(ev.act, '2');
+  assert.equal(ev.box, 'act2');
+  assert.equal(ev.path, '/act2/search');
+  assert.equal(ev.kind, 'pop');
+  assert.deepEqual(ev.tags, ['sqli']);
+});
+
+test('parsed NG-SIEM fields win over derivation', () => {
+  const ev = createPipeline()({
+    '@id': 'abc', '@timestamp': '1795975262123', 'http.request.method': 'POST', 'http.response.status_code': '401',
+    'url.domain': 'ctf.dc205.org', 'url.path': '/login', 'client.ip': '192.0.2.44', 'source.ip': '10.0.0.1',
+    'ctf.tool': 'hydra', 'ctf.player': 'P1', 'ctf.act': '1', 'user_agent.original': 'Mozilla/5.0',
+  });
+  assert.deepEqual([ev.id, ev.ts, ev.ip, ev.tool, ev.player, ev.box, ev.kind], ['abc', 1795975262123, '192.0.2.44', 'hydra', 'p1', 'act1', 'scan']);
+});
+
+test('python-httpx is a library, not a scanner; error-log lines are dropped', () => {
+  const p = createPipeline();
+  assert.equal(p(raw({ 'request_User-Agent': 'python-httpx/0.27' })).tool, null);
+  assert.equal(p({ level: 'error', msg: 'TLS handshake error', time: '2026-11-28T18:01:04Z' }), null);
+});
+
+test('origin flip: up -> down -> up flags exactly the two transitions', () => {
+  const p = createPipeline();
+  const s = (DownstreamStatus, OriginStatus) => p(raw({ ServiceName: 'act1@docker', DownstreamStatus, OriginStatus }));
+  assert.equal(s(200, 200).flip, null);
+  const d = s(502, 0);
+  assert.deepEqual([d.kind, d.flip], ['down', 'down']);
+  assert.equal(s(502, 0).flip, null);
+  assert.equal(s(200, 200).flip, 'up');
+});
+
+test('hub hits with no player id stick to the player last seen on that ip', () => {
+  const p = createPipeline({ actMap: 'hub=1' });
+  const a = p(raw({ RequestHost: 'hub-p1aac77d95f31.ctf.dc205.org' }));
+  assert.deepEqual([a.player, a.box], ['p1aac77d95f31', 'act1']);
+  assert.equal(p(raw({})).player, 'p1aac77d95f31');
+});
+
+test('spoiler-safe mode masks the query and the technique', () => {
+  const ev = createPipeline({ spoilerSafe: true })(raw({ RequestPath: '/api/runners/deep/er?q[$ne]=zzz' }));
+  assert.deepEqual([ev.path, ev.query, ev.tags, ev.kind], ['/api/runners', '▒▒▒', ['exploit'], 'exploit']);
+});

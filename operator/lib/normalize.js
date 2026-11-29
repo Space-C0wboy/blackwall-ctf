@@ -1,0 +1,104 @@
+// Turns a raw Traefik access line OR a parsed NG-SIEM event into one flat dashboard event.
+// The derivations mirror custom-DC205-Traefik v1.3.0 so the UI looks the same whether the
+// parser already added client.ip / ctf.* (NG-SIEM on 1.3.0) or not (1.2.0, or a raw log tail).
+
+const TOOL = /(sqlmap|nuclei|ffuf|gobuster|feroxbuster|dirbuster|dirb|wfuzz|nikto|masscan|nmap|hydra|burp|zgrab|httpx|katana|wpscan|zaproxy|owasp[ _-]?zap)/i;
+const UUID = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\./i;
+const PID = /(?:^|-)(p[0-9a-f]{8,})\./i; // live hosts look like "hub-p1aac77d95f31.ctf.dc205.org"
+const ACT = /(?:^|[^a-z])act[-_]?([0-9]+)/i;
+const DOWN = new Set([0, 502, 503, 504]);
+
+// [tag, pattern, where]. Heuristics for a visual, not detections: the real ones live in NG-SIEM.
+const SIGS = [
+  ['nosqli', /\[\$[a-z]+\]|"\$(ne|gt|regex|where)"/i, 'q'],
+  ['sqli', /'\s*(or|and)\b|union\s+select|sleep\(\d|information_schema|--\s/i, 'q'],
+  ['traversal', /\.\.[\/\\]|etc\/passwd/i, 'pq'],
+  ['cmdi', /[;|&`]\s*(cat|id|ls|whoami|uname|curl|wget|nc|bash|sh)\b|\$\(/i, 'q'],
+  ['xss', /<script|onerror\s*=|javascript:/i, 'q'],
+  ['ssti', /\{\{.+\}\}|\$\{.+\}/, 'q'],
+  ['introspection', /__schema|__type/, 'q'],
+  ['sensitive-path', /^\/(\.env|\.git|sysop|admin|backup|server-status|actuator)/i, 'p'],
+];
+
+const first = (e, ...keys) => {
+  for (const k of keys) if (e[k] !== undefined && e[k] !== null && e[k] !== '' && e[k] !== '-') return e[k];
+};
+const num = (v) => (v === undefined ? undefined : Number(v));
+const decode = (s) => {
+  const t = s.replace(/\+/g, ' ');
+  try { return decodeURIComponent(t); } catch { return t; }
+};
+
+export function createPipeline({ actMap = '', spoilerSafe = false } = {}) {
+  const acts = actMap.split(',').map((p) => p.split('=').map((s) => s.trim())).filter((p) => p[0] && p[1]);
+  const ipPlayer = new Map(); // a player's hub/platform hits carry no player id: remember ip -> player
+  const health = new Map();
+  let seq = 0;
+
+  return function ingest(e) {
+    const method = first(e, 'http.request.method', 'RequestMethod');
+    const status = num(first(e, 'http.response.status_code', 'DownstreamStatus'));
+    if (!method || !Number.isFinite(status)) return null; // Traefik error-log lines, junk
+
+    const host = String(first(e, 'url.domain', 'RequestHost') || '');
+    const original = String(first(e, 'url.original', 'RequestPath') || '/');
+    const qAt = original.indexOf('?');
+    const path = String(first(e, 'url.path') || (qAt < 0 ? original : original.slice(0, qAt)));
+    let query = String(first(e, 'url.query') || (qAt < 0 ? '' : original.slice(qAt + 1)));
+    const ua = String(first(e, 'user_agent.original', 'request_User-Agent') || '');
+    const router = String(first(e, 'traefik.router', 'RouterName') || '');
+    const service = String(first(e, 'traefik.service', 'ServiceName') || '');
+    const origin = num(first(e, 'traefik.origin.status', 'OriginStatus'));
+    const peer = first(e, 'source.ip', 'ClientHost');
+    const xff = first(e, 'traefik.xff', 'request_X-Forwarded-For');
+    const ip = String(first(e, 'client.ip', 'request_CF-Connecting-IP', 'request_True-Client-IP')
+      || (xff && String(xff).split(',')[0].trim()) || peer || '?');
+
+    let tool = first(e, 'ctf.tool');
+    if (!tool && !/python-httpx/i.test(ua)) tool = (ua.match(TOOL) || [])[1];
+    tool = tool ? String(tool).toLowerCase().replace(/^(zaproxy|owasp.?zap)$/, 'zap') : null;
+
+    let player = first(e, 'ctf.player') || (host.match(UUID) || host.match(PID) || [])[1] || null;
+    if (player) { player = String(player).toLowerCase(); ipPlayer.set(ip, player); }
+    else player = ipPlayer.get(ip) || null;
+
+    let act = first(e, 'ctf.act') || (router.match(ACT) || host.match(ACT) || path.match(ACT) || [])[1];
+    if (!act) { const hay = `${router} ${service} ${host}`.toLowerCase(); act = (acts.find(([k]) => hay.includes(k.toLowerCase())) || [])[1]; }
+    act = act ? String(Number(act) || act) : null;
+
+    const box = act ? `act${act}` : /^ctf\./i.test(host) ? 'platform' : 'wild';
+
+    const dq = decode(query), dp = decode(path);
+    const tags = SIGS.filter(([, re, w]) => (w.includes('p') && re.test(dp)) || (w.includes('q') && re.test(dq))).map(([t]) => t);
+
+    // Box health: origin unreachable (0/502/503/504) is "down"; the flip up->down is what flashes.
+    const hk = service || host;
+    const isDown = origin !== undefined ? DOWN.has(origin) : status >= 502 && status <= 504;
+    const was = health.get(hk);
+    let flip = null;
+    if (isDown && was !== 'down') flip = 'down';
+    else if (!isDown && was === 'down') flip = 'up';
+    health.set(hk, isDown ? 'down' : 'up');
+
+    let kind = 'ok';
+    if (isDown) kind = 'down';
+    else if (status >= 500) kind = 'pop';
+    else if (tags.length) kind = 'exploit';
+    else if (tool) kind = 'scan';
+    else if (method === 'POST' && /log-?in|auth|session/i.test(path)) kind = 'auth';
+    else if (status >= 400) kind = 'recon';
+
+    if (spoilerSafe) { // projector mode: never show the room how a rung was solved
+      if (query) query = '▒▒▒';
+      tags.splice(0, tags.length, ...(tags.length ? ['exploit'] : []));
+    }
+
+    const ts = Number(e['@timestamp']) || Date.parse(first(e, 'event.start', 'StartUTC', 'time') || '') || Date.now();
+    return {
+      id: String(e['@id'] || `${ts}-${++seq}`), ts, ip, player, act, box, method, host,
+      path: (spoilerSafe ? path.split('/').slice(0, 3).join('/') : path).slice(0, 160),
+      query: query.slice(0, 200), status, origin: origin ?? null, tool, tags, kind, flip,
+      challenge: first(e, 'ctf.challenge') || null, service: service.replace(/@.*/, ''),
+    };
+  };
+}
