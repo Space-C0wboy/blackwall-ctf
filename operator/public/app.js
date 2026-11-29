@@ -267,11 +267,11 @@
 
   // ================= state =================
   const BOXES = {
-    platform: { tab: 'CTFD', name: 'SCOREBOARD', c: C.cyan, x: '5%', y: '3%', r: '-1.6deg', art: " .-=[ CTFD ]=-\n | o  o  o  o |\n '------------'" },
-    act1: { tab: 'ACT 1', name: 'BLACKWALL BAZAAR', c: C.green, x: '56%', y: '5%', r: '1.4deg', art: '  /\\/\\/\\/\\/\\/\\\n [ BAZAAR  $$ ]\n |_|_|__|_|_|_|' },
-    act2: { tab: 'ACT 2', name: 'THE REBOOT', c: C.amber, x: '63%', y: '40%', r: '.8deg', art: "  .----------.\n  | > _      |\n  '---[##]---'" },
-    act3: { tab: 'ACT 3', name: 'SEALED', c: '#a06bff', x: '36%', y: '64%', r: '-1.1deg', art: '   .-""""""-.\n  /   ????   \\\n  \\__SEALED__/' },
-    wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '12%', y: '72%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~' },
+    platform: { tab: 'CTFD', name: 'SCOREBOARD', c: C.cyan, x: '4%', y: '3%', r: '-1.6deg', art: " .-=[ CTFD ]=-\n | o  o  o  o |\n '------------'" },
+    act1: { tab: 'ACT 1', name: 'BLACKWALL BAZAAR', c: C.green, x: '66%', y: '5%', r: '1.4deg', art: '  /\\/\\/\\/\\/\\/\\\n [ BAZAAR  $$ ]\n |_|_|__|_|_|_|' },
+    act2: { tab: 'ACT 2', name: 'THE REBOOT', c: C.amber, x: '66%', y: '31%', r: '.8deg', art: "  .----------.\n  | > _      |\n  '---[##]---'" },
+    act3: { tab: 'ACT 3', name: 'SEALED', c: '#a06bff', x: '35%', y: '54%', r: '-1.1deg', art: '   .-""""""-.\n  /   ????   \\\n  \\__SEALED__/' },
+    wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '4%', y: '76%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~' },
   };
   const ops = new Map(), seen = new Set(), cool = new Map();
   const stats = { scan: 0, xpl: 0, pop: 0, solve: 0, rule: 0, times: [] };
@@ -296,7 +296,8 @@
   }
   for (const [k, b] of Object.entries(BOXES)) mountBox(k, b);
   // Boxes the adapter names by service role ("svc:hub"). Capped: names come off the wire.
-  const SLOTS = [['27%', '30%', '-.9deg', C.cyan], ['68%', '72%', '1.2deg', C.tomato], ['3%', '36%', '.7deg', '#7dffcf'], ['30%', '2%', '-1.3deg', '#ff7ab8']];
+  // Boxes sit on a loose 3 x 4 grid (columns 4/35/66%, rows about 25% apart) so none overlap at any window size.
+  const SLOTS = [['35%', '28%', '-.9deg', C.cyan], ['66%', '57%', '1.2deg', C.tomato], ['4%', '28%', '.7deg', '#7dffcf'], ['35%', '1%', '-1.3deg', '#ff7ab8']];
   const dyn = new Map();
   function boxFor(key) {
     if (Object.hasOwn(BOXES, key)) return BOXES[key];

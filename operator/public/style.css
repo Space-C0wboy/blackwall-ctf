@@ -101,7 +101,7 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 @keyframes wall { 0%,100% { opacity: .85 } 42% { opacity: .5 } 44% { opacity: 1; transform: translateX(2px) } 46% { transform: none } 80% { opacity: .7 } }
 .doodle { position: absolute; right: 1%; bottom: 0; margin: 0; color: var(--dim); font-size: .8rem; opacity: .7; }
 
-.box { position: absolute; left: var(--x); top: var(--y); width: clamp(13rem, 15vw, 17rem); transform: rotate(var(--r)); padding: 0 .6rem .45rem;
+.box { position: absolute; left: var(--x); top: var(--y); width: min(29%, 17rem); transform: rotate(var(--r)); padding: 0 .6rem .45rem;
   background: rgba(8,13,11,.92); border: 1px solid var(--c); box-shadow: 5px 5px 0 color-mix(in srgb, var(--c) 22%, transparent), 0 0 26px color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); }
 .box[hidden] { display: none; }
 .box-tab { display: inline-block; margin: -.7rem 0 0 -.9rem; padding: 0 .7rem; background: var(--c); color: #041006; font: 1.5rem/1.1 var(--pix); letter-spacing: .1em; transform: rotate(-2deg); }
