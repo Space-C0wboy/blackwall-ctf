@@ -35,11 +35,39 @@ const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_
 const solves = [], ruleHits = [];
 const RULES_ON = SOURCE === 'ngsiem' && !/^(0|false|no)$/i.test(env.RULES || '');
 // Recordings hold player IPs and request paths: keep them out of git (*.rec.jsonl is ignored).
-const rec = env.RECORD_FILE && SOURCE !== 'replay' ? fs.createWriteStream(path.resolve(dir, env.RECORD_FILE), { flags: 'a' }) : null;
-function emit(type, d) { // 'ev' (access event) | 'solve' (flag captured) | 'rule' (correlation rule hit)
-  const [log, cap] = type === 'ev' ? [backlog, 400] : type === 'solve' ? [solves, 60] : [ruleHits, 300];
+// The recording is also the crash journal: live sources write one by default and read it back on start,
+// so a restart mid-CTF keeps the scoreboard. RECORD_FILE= (empty) turns that off; delete the file to reset.
+const LIVE = SOURCE === 'ngsiem' || SOURCE === 'tail';
+const REC_NAME = SOURCE === 'replay' ? '' : env.RECORD_FILE ?? (LIVE ? 'session.rec.jsonl' : '');
+const REC_PATH = REC_NAME ? path.resolve(dir, REC_NAME) : null;
+const CAPS = { ev: Number(env.BACKLOG || 50000), solve: 500, rule: 2000 };
+const LOGS = { ev: backlog, solve: solves, rule: ruleHits }, sent = new Set();
+function keep(type, d) { // false = already have it (a restart re-fetches the last window from the source)
+  const k = type + d.id;
+  if (sent.has(k)) return false;
+  if (sent.size > 300000) sent.clear();
+  sent.add(k);
+  const log = LOGS[type];
   log.push(d);
-  if (log.length > cap) log.shift();
+  if (log.length > CAPS[type]) log.shift();
+  return true;
+}
+if (LIVE && REC_PATH && fs.existsSync(REC_PATH)) {
+  // shortcut: reads the whole journal into memory, fine to a few hundred MB; stream it if a CTF outgrows that.
+  let n = 0;
+  for (const l of fs.readFileSync(REC_PATH, 'utf8').split('\n')) {
+    try {
+      const r = JSON.parse(l);
+      if (!LOGS[r.t] || !r.d || !keep(r.t, r.d)) continue;
+      n++;
+      if (r.t === 'ev' && r.d.player) ingest.learn(r.d.ip, r.d.player);
+    } catch { /* blank or torn last line after a crash */ }
+  }
+  console.log(`[state] restored ${n} events from ${REC_NAME}`);
+}
+const rec = REC_PATH ? fs.createWriteStream(REC_PATH, { flags: 'a' }) : null;
+function emit(type, d) { // 'ev' (access event) | 'solve' (flag captured) | 'rule' (correlation rule hit)
+  if (!keep(type, d)) return;
   rec?.write(JSON.stringify({ t: type, at: Date.now(), d }) + '\n');
   for (const c of clients) send(c, type, d);
 }
@@ -244,6 +272,7 @@ http.createServer((req, res) => {
     for (const ev of backlog) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
     for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
+    send(res, 'synced', {});
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;

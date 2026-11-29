@@ -97,6 +97,19 @@ The normalizer takes parser fields when present (`client.ip`, `ctf.tool`, `ctf.p
 `traefik.origin.status`, ...) and otherwise derives them from the raw Traefik fields with the same
 rules as `custom-DC205-Traefik` v1.3.0. So it works today on v1.2.0, on v1.3.0, and on a raw tail.
 
+## Surviving a restart
+
+On a live source (`ngsiem` or `tail`) the server appends everything it shows to
+`session.rec.jsonl` and reads it back on start, so a crash or restart mid-CTF keeps the
+scoreboard, kill chains, flags and rule hits. A browser that connects or reloads gets the newest
+`BACKLOG` events (default 50000) replayed silently, then goes live.
+
+- Start a fresh CTF: stop the server and delete `session.rec.jsonl`.
+- Turn it off: `RECORD_FILE=` (empty). Use another file: `RECORD_FILE=name.rec.jsonl`.
+- The file holds player IPs and request paths. `*.rec.jsonl` is gitignored; keep it that way.
+- Whatever happened while the server was down is only recovered as far as the source looks back
+  (`NGSIEM_LOOKBACK_S`, 120 seconds by default; rule hits 30 minutes).
+
 ## Player handles
 
 Copy `players.example.json` to `players.json` (gitignored) and map player id (the `p...` label in

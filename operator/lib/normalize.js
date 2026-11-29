@@ -138,6 +138,7 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
       challenge: first(e, 'ctf.challenge') || null, service: service.replace(/@.*/, ''),
     };
   }
+  ingest.learn = (ip, player) => ipPlayer.set(ip, player); // restoring from the journal
   ingest.whois = (ip) => ipPlayer.get(ip) || null; // for rule hits that only carry an ip
   return ingest;
 }

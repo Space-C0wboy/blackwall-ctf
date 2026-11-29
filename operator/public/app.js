@@ -574,7 +574,7 @@
     seen.add(ev.id); if (seen.size > 6000) { let n = 3000; for (const k of seen) { seen.delete(k); if (!--n) break; } }
     const op = getOp(ev), box = boxFor(String(ev.box)), v = { op: op.handle, box: box.tab, x: ev.tags[0] || ev.tool };
     const landed = ev.kind === 'exploit' && ev.status < 400;
-    op.req++; op.last = Date.now(); op.kind = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
+    op.req++; op.last = live ? Date.now() : Math.max(op.last, ev.ts); op.kind // restored history keeps its own clock = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
     op.boxes.add(box.tab); if (ev.tool) op.tools.add(ev.tool);
     if (ev.client && (ev.client !== 'browser' || !op.client)) op.client = ev.client; if (ev.ai) { op.ais.add(ev.ai); if (ev.ai !== 'agent?' || !op.ai) op.ai = ev.ai; } // a declared name beats the guess
     for (const t of ev.tags) op.tagc.set(t, (op.tagc.get(t) || 0) + 1);
@@ -737,9 +737,10 @@
     const h = JSON.parse(e.data); names = h.names || {}; fire('hello', h); spoiler = !!h.spoilerSafe; if (h.rules && !ops.size) STAGES = RULE_STAGES; settleAt = performance.now() + 4000;
     const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source === 'replay' ? 'REPLAY' : h.source.toUpperCase() + ' LIVE' + (h.spoilerSafe ? ' · SPOILER-SAFE' : ''); s.classList.toggle('live', h.source !== 'mock' && h.source !== 'replay');
     setLink(h.status.ok, h.status.msg);
-    ready = false; setTimeout(() => { ready = true; }, 600); // backlog arrives first: count it, do not animate it
+    ready = false; // backlog arrives first: count it, do not animate it. 'synced' marks its end
     if (h.status.ok) ed(h.source === 'mock' ? 'simulation mode! fake divers, real vibes.' : 'jacked into the SIEM. Ed is watching~', true);
   });
+  es.addEventListener('synced', () => { ready = true; });
   es.addEventListener('ev', (e) => onEvent(JSON.parse(e.data), ready));
   es.addEventListener('rule', (e) => { const r = JSON.parse(e.data); onRule(r, ready && !r.old); });
   es.addEventListener('solve', (e) => { const s = JSON.parse(e.data); onSolve(s, ready && !s.old); });
