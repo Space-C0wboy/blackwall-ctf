@@ -361,7 +361,7 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .side { position: absolute; width: 15.5rem; z-index: 3; padding-bottom: .5rem; opacity: .93; animation: popIn .25s steps(4) both; }
 .side pre { margin: 0; font: .8rem/1.35 var(--mono); color: var(--txt); white-space: pre; overflow: hidden; }
 .side.slam { animation: slam .25s steps(4) forwards; }
-.tv { position: absolute; right: 1%; bottom: 1%; width: 24%; min-height: 0; z-index: 1; padding-bottom: .4rem; }
+.tv { position: absolute; right: 1%; bottom: 1%; width: 33%; min-height: 0; z-index: 1; padding-bottom: .4rem; }
 .tv iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; filter: saturate(.8) contrast(1.1); }
 @keyframes slam { to { scale: 1 .02; opacity: 0; } }
 .sticky { position: absolute; margin: 0; width: 5.6rem; min-height: 4.6rem; padding: .45rem .4rem; background: #ffe45c; color: #2a1c00; font: 700 1.05rem/1.05 Caveat, "Comic Sans MS", cursive; white-space: pre-wrap; rotate: var(--r); box-shadow: 3px 4px 0 rgba(0,0,0,.45); z-index: 2; }
