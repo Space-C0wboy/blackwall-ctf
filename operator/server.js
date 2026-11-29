@@ -232,37 +232,62 @@ async function replay() {
   }
 }
 
-// Flag captures from CTFd. Needs an admin API token (Settings -> Access Tokens): only admins can
-// list submissions. Solves that predate startup are sent as history (old: true), never flared.
+// Flag captures from CTFd. An admin token (Settings -> Access Tokens) lists every correct submission in
+// one call. A player's token cannot, so it falls back to what any logged-in player may read: the
+// scoreboard, then each scoring account's solves. Solves that predate startup are history (old: true).
 async function ctfd() {
   const base = env.CTFD_URL.replace(/\/$/, '');
   const h = { authorization: `Token ${env.CTFD_TOKEN}`, 'content-type': 'application/json' };
   const seenIds = new Set(), solved = new Set();
-  let page = 1, primed = false;
+  let page = 1, primed = false, admin = true;
+  const get = async (u) => {
+    const r = await fetch(base + u, { headers: h });
+    if (!r.ok) { const e = new Error(`CTFd ${u.split('?')[0]} HTTP ${r.status}: ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120)}`); e.status = r.status; throw e; }
+    return r.json();
+  };
+  async function viaSubmissions() {
+    const out = [];
+    for (;;) {
+      const j = await get(`/api/v1/submissions?type=correct&per_page=100&page=${page}`);
+      out.push(...(j.data || []));
+      if (!j.meta?.pagination?.next) return out;
+      page = j.meta.pagination.next;
+    }
+  }
+  async function viaScoreboard() { // one request per scoring account per poll: fine for a meetup, not for a 500-team CTF
+    const out = [];
+    for (const row of ((await get('/api/v1/scoreboard')).data || []).slice(0, 200)) {
+      const kind = row.account_type === 'team' ? 'teams' : 'users';
+      for (const v of (await get(`/api/v1/${kind}/${row.account_id}/solves`)).data || []) out.push({ ...v, user: { name: row.name } });
+    }
+    return out.sort((x, y) => Date.parse(x.date) - Date.parse(y.date)); // oldest first, so first blood goes to the right diver
+  }
   for (;;) {
     try {
-      for (;;) {
-        const r = await fetch(`${base}/api/v1/submissions?type=correct&per_page=100&page=${page}`, { headers: h });
-        if (!r.ok) throw new Error(`CTFd submissions HTTP ${r.status}`);
-        const j = await r.json();
-        for (const s of j.data || []) {
-          if (seenIds.has(s.id)) continue;
-          seenIds.add(s.id);
-          const first = !solved.has(s.challenge_id);
-          solved.add(s.challenge_id);
-          emit('solve', {
-            id: `c${s.id}`, ts: Date.parse(s.date) || Date.now(), first, old: !primed,
-            user: String(s.user?.name || s.team?.name || `user ${s.user_id}`).slice(0, 40),
-            challenge: String(s.challenge?.name || `challenge ${s.challenge_id}`).slice(0, 60),
-          });
-        }
-        if (!j.meta?.pagination?.next) break;
-        page = j.meta.pagination.next;
+      let rows;
+      try { rows = admin ? await viaSubmissions() : await viaScoreboard(); }
+      catch (e) {
+        if (!admin || e.status !== 403) throw e;
+        admin = false;
+        console.log('[ctfd] this token is not an admin token: reading solves from the scoreboard instead');
+        rows = await viaScoreboard();
+      }
+      for (const v of rows) {
+        const id = v.id ?? `${v.account_id || v.user_id}-${v.challenge_id}`;
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+        const first = !solved.has(v.challenge_id);
+        solved.add(v.challenge_id);
+        emit('solve', {
+          id: `c${id}`, ts: Date.parse(v.date) || Date.now(), first, old: !primed,
+          user: String(v.user?.name || v.team?.name || `user ${v.user_id}`).slice(0, 40),
+          challenge: String(v.challenge?.name || `challenge ${v.challenge_id}`).slice(0, 60),
+        });
       }
       if (!primed) console.log(`[ctfd] ok: watching solves (${seenIds.size} already on the board)`);
       primed = true;
     } catch (e) { console.error(`[ctfd] ERROR: ${e.message}`); }
-    await sleep(Number(env.CTFD_POLL_MS || 10000));
+    await sleep(Number(env.CTFD_POLL_MS || (admin ? 10000 : 30000)));
   }
 }
 

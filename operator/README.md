@@ -202,8 +202,10 @@ And to see what is really hitting the CTF, so the list above can be tuned:
 - Rules that group by `source.ip` (the brute force and discovery rules) report an IP, not a host,
   so those hits go to the player last seen on that IP.
 - POST bodies are not in the access log, so body-only exploits show as plain requests.
-- The CTFd solve feed is written against the documented API and exercised only through the mock;
-  it has not been run against the live CTFd.
+- The CTFd solve feed is verified live with a player token (2026-11-29), which reads the scoreboard
+  and each scoring account's solves. The admin-token path (one submissions call) is untested live.
+  With a player token, hidden or banned accounts and a hidden scoreboard yield no solves.
+- A solve attaches to a diver only when the CTFd user name equals their handle in `players.json`.
 - The dashboard has no login unless `DASH_PASSWORD` is set. Keep `HOST=127.0.0.1`, or set the
   password and put TLS in front before exposing it. Use projector mode on a shared screen.
 - Projector mode still shows the first two path segments, scanner names and the kill chain
