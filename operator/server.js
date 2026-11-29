@@ -6,7 +6,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { createPipeline, playerOf } from './lib/normalize.js';
+import { createPipeline } from './lib/normalize.js';
+import { createRuleJoin, RULES_QUERY } from './lib/rules.js';
 import { startMock } from './lib/mock.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -157,35 +158,17 @@ async function ngsiem() {
   }
 }
 
-// Real NG-SIEM correlation-rule hits. Each run of a rule writes one trigger event (rule.name,
-// severity) and its matched access events into xdr_indicatorsrepo, joined by Ngsiem.detection.id.
-// The match events carry the player's host, which is how a hit gets pinned on a diver. Rules run
-// on their own 5 to 15 minute schedules, so a hit trails the traffic that caused it.
+// Real NG-SIEM correlation-rule hits (the join lives in lib/rules.js). Rules run on their own
+// 5 to 15 minute schedules, so a hit trails the traffic that caused it.
 async function rules() {
   const prefix = env.RULE_PREFIX ?? 'Blackwall CTF - ';
-  const q = '#repo="xdr_indicatorsrepo" Ngsiem.event.type=/^ngsiem-rule-(trigger|match)-event$/ | tail(2000)';
-  const dets = new Map(), done = new Set();
+  const join = createRuleJoin({ prefix, whois: ingest.whois });
   let primed = false;
   for (;;) {
     try {
-      const rows = await search(q, env.RULES_LOOKBACK || '30m');
-      for (const e of rows) {
-        if (e['Ngsiem.event.type'] !== 'ngsiem-rule-trigger-event' || !String(e['rule.name'] || '').startsWith(prefix)) continue;
-        dets.set(e['Ngsiem.detection.id'], { rule: e['rule.name'].slice(prefix.length, prefix.length + 60), sev: Number(e['event.severity']) || 0, ts: Number(e['@timestamp']) || Date.now() });
-      }
-      for (const e of rows) {
-        const d = dets.get(e['Ngsiem.detection.id']);
-        if (!d || e['Ngsiem.event.type'] !== 'ngsiem-rule-match-event') continue;
-        const ip = String(e['client.ip'] || e['source.ip'] || '');
-        const player = playerOf(String(e['url.domain'] || '')) || ingest.whois(ip);
-        const id = `${e['Ngsiem.detection.id']}|${player || ip}`;
-        if ((!player && !ip) || done.has(id)) continue;
-        done.add(id);
-        emit('rule', { id, ts: d.ts, rule: d.rule, sev: d.sev, player, ip, old: !primed });
-      }
-      if (dets.size > 5000) dets.clear();
-      if (done.size > 20000) done.clear();
-      if (!primed) console.log(`[rules] ok: watching "${prefix}*" correlation rules (${done.size} hits in the window)`);
+      const hits = join(await search(RULES_QUERY, env.RULES_LOOKBACK || '30m'));
+      for (const h of hits) emit('rule', { ...h, old: !primed });
+      if (!primed) console.log(`[rules] ok: watching "${prefix}*" correlation rules (${hits.length} hits in the window)`);
       primed = true; H.rulesAt = Date.now(); H.rulesErr = '';
     } catch (e) { H.rulesErr = e.message.slice(0, 120); console.error(`[rules] ERROR: ${e.message}`); }
     await sleep(Number(env.RULES_POLL_MS || 20000));

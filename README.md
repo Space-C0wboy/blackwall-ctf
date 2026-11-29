@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/dashboard.png" width="900" alt="The Blackwall Operator dashboard in simulation mode: a ranked roster of pixel-critter divers on the left, target boxes behind the Blackwall in the middle, the live request feed on the right, and news, football and stock tickers along the bottom">
+<img src="docs/images/dashboard.png" width="900" alt="The Blackwall Operator dashboard in simulation mode: a ranked roster of pixel-critter divers on the left, target boxes behind the Blackwall in the middle with Ed's shift log, sticky notes and small TV below them, the live request feed on the right, and news, football and stock tickers along the bottom">
 
 # BLACKWALL//OPERATOR
 
@@ -113,23 +113,32 @@ Click a **diver** for their card, a **box** for who is attacking it, or a **feed
 
 <br>
 
-On NG-SIEM each light is one real correlation rule, in attack order, lit only when that rule fires for that player:
+On NG-SIEM each light is one real correlation rule, in attack order, lit only when that rule fires for that player. The rule name after `Blackwall CTF - ` picks the light:
 
-| Light | Rule |
-| :-: | :-- |
-| `G` | Invite-gate brute force |
-| `D` | Content-discovery scan |
-| `N` | NoSQL operator injection |
-| `V` | Dead-drop vault index exposure (IDOR) |
-| `B` | Market backup or archive exfil |
-| `L` | Login brute force |
-| `O` | Operator (SYSOP) console access |
-| `X` | Sysop command probe (RCE surface) |
-| `A` | AI agent user agent (if you add [the rule](#-going-live)) |
-| `+` | Any other rule named `Blackwall CTF - ...` |
-| `★` | A flag |
+| Light | Act | Rule |
+| :-: | :-: | :-- |
+| `G` | 1 | Invite-gate brute force |
+| `D` | 1 | Content-discovery scan |
+| `N` | 1 | NoSQL operator injection |
+| `V` | 1 | Dead-drop vault index exposure (IDOR) |
+| `B` | 1 | Market backup or archive exfil |
+| `L` | 1 | Login brute force |
+| `O` | 1 | Operator (SYSOP) console access |
+| `X` | 1 | Sysop command probe (RCE surface) |
+| `Q` | 2 | `Act 2: GraphQL probing` |
+| `T` | 2 | `Act 2: transfer race` |
+| `W` | 2 | `Act 2: review posting` |
+| `K` | 3 | `Act 3: API auth guessing` |
+| `F` | 3 | `Act 3: case file probing` |
+| `S` | 3 | `Act 3: agent site unlocked` |
+| `A` | any | `AI agent user agent` (see [AI and agent tracking](#-going-live)) |
+| `!` | any | Any `Abuse: ...` or `Ops: ...` rule: cheating, sharing, floods, a box in trouble. Lights red |
+| `+` | any | Any other rule named `Blackwall CTF - ...` |
+| `★` | | A flag |
 
-Hits are read from `xdr_indicatorsrepo`, joining each trigger event to its matched events by `Ngsiem.detection.id`. They trail the traffic by the rule's own schedule, 5 to 15 minutes.
+Names that start with a family (`Act 2:`, `Act 3:`, `Abuse:`, `Ops:`) are matched first, so `Abuse: invite farming` lights `!` and not the Act 1 gate. The player card lists every rule that fired, with counts.
+
+Hits are read from `xdr_indicatorsrepo`, joining each trigger event to its matched rows by `Ngsiem.detection.id`. The query groups them in the SIEM, so a rule that matched a thousand requests still costs one row per player. They trail the traffic by the rule's own schedule, 5 to 15 minutes.
 
 In simulation, tail and replay modes there are no rules, so the lights fall back to local guesses: `R S A X P ★`.
 
@@ -187,10 +196,13 @@ Every AI tool seen for a player is listed on their card. An agent that drives a 
 To track it in NG-SIEM as well, save this as a correlation rule named `Blackwall CTF - AI agent user agent`. The dashboard picks up any rule with that prefix, and this one lights the `A`:
 
 ```
-#Vendor="traefik" #event.dataset="traefik.access"
-| user_agent.original=/\b(claude|anthropic|chatgpt|gptbot|oai-searchbot|openai|perplexity|gemini|google-extended|mistralai|deepseek|grok|manus|devin|browser-use|langchain|llamaindex|crewai|autogpt|cursor|aider|copilot|pentestgpt|hexstrike|xbow)|headlesschrome|playwright|puppeteer|selenium/i
-| groupBy([url.domain, source.ip, user_agent.original], function=count(as=hits))
+#Vendor="traefik" #event.dataset="traefik.access" #repo!="xdr_indicatorsrepo"
+| user_agent.original=/\b(claude|anthropic|chatgpt|gptbot|oai-searchbot|openai|perplexity|gemini|google-extended|mistralai|deepseek|grok|manus|devin|browser-use|langchain|llamaindex|crewai|autogpt|cursor|aider|copilot|pentestgpt|hexstrike|xbow)|headlesschrome|playwright|puppeteer|selenium|phantomjs/i
+| groupBy([source.ip, url.domain, user_agent.original], function=count(as=Hits))
+| Hits >= 5
 ```
+
+Keep `url.domain` (or `source.ip`) in a rule's output: it is how a hit is pinned on a diver. Exclude `xdr_indicatorsrepo`, because matched events are copied there and would be counted twice on the next run.
 
 And to see what is really hitting the CTF, so that list can be tuned:
 
@@ -338,7 +350,7 @@ cd operator
 npm test
 ```
 
-Nine `node:test` cases cover the normaliser: field derivation, parser fields winning over derivation, the scanner rate rule, AI labelling, box health flips, spoiler masking and bot filtering.
+Nine `node:test` cases cover the normaliser: field derivation, parser fields winning over derivation, the scanner rate rule, AI labelling, box health flips, spoiler masking and bot filtering. Three more cover the rule-hit join: pinning a hit on a player, rules that report several hosts at once, and hits that only carry an IP.
 
 The browser side has no automated tests. It was checked by hand in simulation mode.
 
@@ -365,6 +377,7 @@ The browser side has no automated tests. It was checked by hand in simulation mo
 │   ├── server.js            sources, journal, CTFd, tickers, SSE fan-out, login
 │   ├── lib/
 │   │   ├── normalize.js     raw Traefik or parsed NG-SIEM event -> one flat event
+│   │   ├── rules.js         correlation-rule hits -> one hit per player
 │   │   └── mock.js          the simulation's fake players
 │   ├── public/
 │   │   ├── app.js           roster, arena, feed, cards, console
@@ -372,7 +385,7 @@ The browser side has no automated tests. It was checked by hand in simulation mo
 │   │   ├── extra.js         health, tickers, export, reel, ask Ed
 │   │   ├── life.js          morale, bank balance and Ed coming apart
 │   │   └── style.css
-│   ├── test/                normaliser tests
+│   ├── test/                normaliser and rule-join tests
 │   ├── .env.example         every setting, with comments
 │   └── players.example.json
 └── docs/images/             README screenshots (simulation mode)

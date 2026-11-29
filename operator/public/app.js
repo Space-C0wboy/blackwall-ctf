@@ -334,8 +334,8 @@
     const main = el('div'), h1 = el('div', 'op-h'), nm = o.nmEl = el('span', '', o.handle);
     nm.style.color = o.color;
     h1.append(nm, o.stEl = el('span', 'op-st'), o.bdEl = el('span', 'op-bd'));
-    const row = el('div', 'op-row'); o.chEl = el('span', 'op-chain'); o.chEl.title = STAGES === RULE_STAGES ? 'NG-SIEM rules fired: Gate brute force, Discovery scan, NoSQL injection, Vault IDOR, Backup exfil, Login brute force, Operator console, X = sysop RCE probe, AI agent, + other, flag' : 'kill chain: recon, scan, auth, exploit, pop, solve';
-    for (const [, letter] of STAGES) o.chEl.append(el('i', '', letter));
+    const row = el('div', 'op-row'); o.chEl = el('span', 'op-chain'); o.chEl.title = STAGES === RULE_STAGES ? 'NG-SIEM rules fired. Act 1: Gate brute force, Discovery scan, NoSQL injection, Vault IDOR, Backup exfil, Login brute force, Operator console, X = sysop RCE probe. Act 2: Q = GraphQL probing, Transfer race, W = review posting. Act 3: K = API auth guessing, F = case file probing, Site unlocked. Then AI agent, ! = abuse or ops rule, + other, flag' : 'kill chain: recon, scan, auth, exploit, pop, solve';
+    for (const [k, letter] of STAGES) o.chEl.append(el('i', k === 'r:abuse' ? 'bad' : '', letter));
     row.append(o.spEl = el('span', 'op-spark'), o.chEl);
     main.append(h1, o.subEl = el('div', 'op-sub'), row);
     dress(o, '');
@@ -546,7 +546,14 @@
   // the real "Blackwall CTF" correlation rules, in attack order, lit only when that rule fires.
   let STAGES = [['recon', 'R'], ['scan', 'S'], ['auth', 'A'], ['exploit', 'X'], ['pop', 'P'], ['solve', '\u2605']];
   const RULE_STAGES = [['r:gate', 'G', /invite|gate/i], ['r:disc', 'D', /discovery|forced brows/i], ['r:nosql', 'N', /nosql/i], ['r:vault', 'V', /dead-drop|vault|idor/i],
-    ['r:backup', 'B', /backup|exfil/i], ['r:login', 'L', /login/i], ['r:console', 'O', /console/i], ['r:rce', 'X', /probe|rce|command/i], ['r:ai', 'A', /\bai\b|agent/i], ['r:other', '+', /$^/], ['solve', '\u2605', /$^/]];
+    ['r:backup', 'B', /backup|exfil/i], ['r:login', 'L', /login/i], ['r:console', 'O', /console/i], ['r:rce', 'X', /probe|rce|command/i],
+    ['r:gql', 'Q', /^act 2:.*graphql/i], ['r:race', 'T', /^act 2:.*transfer/i], ['r:review', 'W', /^act 2:.*review/i],
+    ['r:auth3', 'K', /^act 3:.*auth/i], ['r:case', 'F', /^act 3:.*case/i], ['r:site', 'S', /^act 3:.*site/i],
+    ['r:ai', 'A', /\bai\b|agent/i], ['r:abuse', '!', /^(abuse|ops):/i], ['r:other', '+', /$^/], ['solve', '\u2605', /$^/]];
+  const RULE_OTHER = RULE_STAGES[RULE_STAGES.length - 2];
+  // Rule families with a "Name:" prefix (Act 2:, Act 3:, Abuse:, Ops:) are matched first, so
+  // "Abuse: invite farming" is a cheat light, not the Act 1 gate, and "Act 3: agent site" is not the AI light.
+  const stageOf = (name) => RULE_STAGES.find(([, , re]) => re.source[0] === '^' && re.test(name)) || RULE_STAGES.find(([, , re]) => re.test(name)) || RULE_OTHER;
   function dress(o, mood) {
     if (!cfg.moods) mood = '';
     if (o.mood === mood) return;
@@ -751,7 +758,7 @@
     // ip-only hits (rules that group by source.ip) go to the diver already seen on that ip
     const o = ops.get(r.player) || (!r.player && [...ops.values()].find((p) => p.ip === r.ip)) || getOp({ player: r.player, ip: r.ip });
     const real = String(r.rule).slice(0, 60), name = spoiler ? 'detection rule' : real; // rule names give the technique away
-    const stage = RULE_STAGES.find(([, , re]) => re.test(real)) || RULE_STAGES[RULE_STAGES.length - 2];
+    const stage = stageOf(real);
     o.chain.add(stage[0]); o.rules.set(name, (o.rules.get(name) || 0) + 1); o.heat += r.sev / 10;
     if (firstTime(`r|${o.key}|${real}`)) milestone(o, r.ts, 'R', 'RULE: ' + name, 20 + r.sev / 2, C.amber);
     note(o, r.ts, 'RULE: ' + name); stats.rule++; dirty = true; fire('mark', { ts: r.ts, type: 'rule' });

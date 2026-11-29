@@ -192,6 +192,7 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .op-chain i { font: .7rem var(--mono); color: #23382b; margin-right: .2em; }
 .op-chain i.on { color: var(--green); text-shadow: 0 0 6px currentColor; }
 .op-chain i.on:nth-child(2) { color: var(--amber); } .op-chain i.on:nth-child(3) { color: var(--cyan); }
+.op-chain i.bad.on { color: var(--red); }
 .op-chain i.on:nth-child(4) { color: var(--magenta); } .op-chain i.on:nth-child(5) { color: var(--red); } .op-chain i.on:nth-child(6) { color: var(--cream); }
 .card { position: absolute; right: 1%; bottom: 3%; width: min(29rem, 62%); z-index: 4; }
 .card[hidden], .saver[hidden] { display: none; }
