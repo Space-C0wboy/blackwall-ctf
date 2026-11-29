@@ -101,17 +101,17 @@
     'Petrochem reassures public that the river was always that colour',
     // The rest read as filler but each one leans on a technique that pays off in Act 1 or Act 2.
     // Keep them oblique: a nudge toward a class of attack, never an endpoint, a parameter or a payload.
-    'Kang Tao records clerk asked for "everyone who is not nobody", hands over the whole filing cabinet',
-    'Bouncer ejects man after 400th wrong guess at the door: "the right one was written on the building"',
-    'Storage tenant opens the unit next door by changing one digit on the form, calls it "a typo"',
-    'Old backups found stacked in a corridor nobody locks. "We meant to move those," says IT',
-    'Maintenance terminal will run one more errand for anyone who asks "and also"',
-    'Safecracker spends a week on a stolen list of hashes. The hashes were decorative',
-    'Arasaka help kiosk hands a full map of the building to the first tourist who asks what it can do',
-    'Receptionist will not say who works here, but her "no" sounds different when they do',
-    'Help desk reads the reset code back to the caller "to save an email"',
-    'Vendor pays out twice to a customer who asked twice in the same heartbeat. "He was just fast"',
-    'Note left in the guestbook reads itself aloud when the manager opens it. Manager now missing his keys',
+    'Bazaar fixer asks a Kang Tao records daemon for "every runner who is not nobody". Daemon hands over the whole roster',
+    'Doorman at an invite-only bazaar flatlines a netrunner on his 400th guess. "The code was painted on the door," say regulars',
+    'Dead-drop renter opens the vault next to his by changing one digit on the claim chit. Night Corp calls it "a typo"',
+    'Scavs find a megacorp\'s cold backups stacked in a service corridor nobody locks. "We meant to archive those," says Zetatech',
+    'Maintenance daemon in the sysop booth will run one more errand for any runner who types "and also". Militech calls it a feature',
+    'Netrunner burns a week of deck time cracking a stolen hash list. The hashes were bait, says NetWatch, smiling',
+    'Freshly rebooted Arasaka kiosk recites its entire floor plan to the first tourist who asks what it can do',
+    'Corpo receptionist will not say who survived the reboot, but her "no" sounds different when they did',
+    'Trauma Team help line reads your reset chit back to you "to save a courier". Callers note it works for any name',
+    'Street vendor pays out twice to a runner who asked twice in the same heartbeat. "Kid was just fast," shrugs the vendor',
+    'Tag sprayed on a fixer\'s message board whispers itself to the operator who reads it. Operator\'s session keys now on the darkweb',
   ];
   const STREET = [
     'Megabuilding H7: water off 02:00 to 06:00, again. Management thanks you for your patience',
