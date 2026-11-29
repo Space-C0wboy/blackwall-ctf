@@ -6,7 +6,7 @@
 <title>BLACKWALL//OPERATOR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Rajdhani:wght@700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=DotGothic16&family=Rajdhani:wght@700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -17,7 +17,7 @@
     <div class="brand">
       <div class="kana" aria-hidden="true">ブラックウォール・オペレーター ／ 見てるよ〜</div>
       <h1 class="glitch" data-text="BLACKWALL//OPERATOR">BLACKWALL//OPERATOR</h1>
-      <div class="sub">DC205 · THE BLACKWALL TRILOGY · <span id="src" class="src">----</span> <span id="link" class="link">LINKING</span> · <span id="clock">--:--:--</span> · <button id="sndBtn" class="snd" type="button">SOUND OFF</button></div>
+      <div class="sub">DC205 · THE BLACKWALL TRILOGY · <span id="src" class="src">----</span> <span id="link" class="link">LINKING</span> · <span id="clock">--:--:--</span> · <button id="sndBtn" class="snd" type="button">SOUND OFF</button> <button id="setBtn" class="snd" type="button">SETTINGS</button></div>
     </div>
     <dl class="stats">
       <div><dt>divers</dt><dd id="sOps">0</dd></div>
@@ -66,10 +66,12 @@
   <footer class="bottom">
     <label class="prompt"><span>ed@blackwall:~$</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="help" aria-label="operator console"></label>
     <div id="acts" class="acts"></div>
+    <canvas id="tl" class="tl" height="16" aria-label="event timeline"></canvas>
   </footer>
 </div>
 
 <canvas id="wire" aria-hidden="true"></canvas>
 <script src="/app.js"></script>
+<script src="/fx.js"></script>
 </body>
 </html>

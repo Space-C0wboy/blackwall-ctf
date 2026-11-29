@@ -48,6 +48,39 @@ fall back to system monospace offline.
 - **Hot paths** under the feed (hidden in spoiler-safe mode), an idle screensaver where Ed doodles
   after a quiet minute, and a cheat code.
 
+## Settings and effects
+
+Click `SETTINGS` in the header (or type `settings` in the console) for a screen of switches, one
+per feature and effect. Choices are saved in the browser. Three presets: `ALL ON`, `CALM` (the
+projector-friendly set: data, packets and stamps, none of the heavy motion) and `ALL OFF`. The
+same presets are `fx high`, `fx low` and `fx off` in the console. A browser set to reduced motion
+starts on the calm set.
+
+The effects, each with its own switch:
+
+- **Box damage**: a box's ASCII art rots and cracks as its ICE drops, sparks fly on hits, and a
+  popped box shows a skull for a few seconds.
+- **Reactive Blackwall**: the wall ripples where each packet crosses, bulges under a flood and
+  tears when an exploit goes through.
+- **Packet personalities**: scans are sprays of dots, login brute force is a fast straight stream,
+  exploits are slow comets in the player's colour. A rule hit throws a red bolt from the box back
+  to the player.
+- **Critter runs**: on a landed exploit or a pop the critter runs to the box and dances; if the box
+  goes down it gets zapped.
+- **CRT effects**: shake on a pop, colour split on a landed exploit, static and a picture roll on
+  box down, a degauss wobble when it comes back.
+- **Heat atmosphere**: the tint drifts green to amber to magenta and the rain speeds up as events
+  per minute climb.
+- **Rain words**: tool names, tricks, handles and paths spell themselves down the matrix rain.
+- **Ed's doodles**: hand-drawn circles, arrows and notes on the leader, the loud ones and the busted.
+- **Pop-up windows**: a `WANTED` poster for a new leader, a `BUSTED` mugshot for a rule hit.
+- **Boot sequence**: a fake BIOS intro on page load (click or press a key to skip).
+- **Timeline**: a strip along the bottom showing the session as heat, with ticks for flags (cream),
+  rule hits (white) and pops or box downs (red). Hover for the time.
+- **Podium**: type `podium` in the console for the closing-ceremony screen with the top three.
+
+`public/fx.js` holds all of this and talks to `public/app.js` only through the `window.BW` bus.
+
 ## Data sources
 
 `server.js` reads one source, normalizes each event (`lib/normalize.js`) and streams it to the

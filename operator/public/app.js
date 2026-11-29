@@ -9,6 +9,22 @@
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
   const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ================= settings (persisted; the settings screen in fx.js edits these) =================
+  const DEFAULTS = { sound: false, rain: true, packets: true, stamps: true, flares: true, edTalk: true, saver: true, hotPaths: true, rivalry: true, moods: true,
+    boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true };
+  const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot'];
+  const cfg = { ...DEFAULTS };
+  if (calm) for (const k of CALM_OFF.concat('rain', 'packets')) cfg[k] = false; // reduced-motion starts quiet
+  try {
+    const saved = JSON.parse(localStorage.getItem('bw-cfg') || 'null');
+    if (saved) for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === 'boolean') cfg[k] = saved[k];
+  } catch { /* corrupt settings: keep defaults */ }
+  const saveCfg = () => localStorage.setItem('bw-cfg', JSON.stringify(cfg));
+  // tiny event bus so the effects layer (fx.js) can react without reaching into this file
+  const subs = {};
+  const on = (name, fn) => { (subs[name] ||= []).push(fn); };
+  const fire = (name, data) => { for (const fn of subs[name] || []) fn(data); };
   const C = { green: '#39ff14', cyan: '#00e5ff', magenta: '#ff2bd6', amber: '#ffb000', red: '#ff2b3e', tomato: '#ff5a36', cream: '#ffe9b0', dark: '#07090a' };
   const KIND = { ok: '#1f8b4c', recon: '#2b8f9c', auth: C.cyan, scan: C.amber, exploit: C.magenta, pop: C.red, down: C.red };
   const STATUS = { ok: 'LURKING', recon: 'POKING', auth: 'KNOCKING', scan: 'SCANNING', exploit: 'EXPLOITING', pop: 'POPPED IT', down: 'BROKE IT' };
@@ -60,25 +76,45 @@
   // ================= matrix rain (ported from the Bazaar's glitch.js, now mood-reactive) =================
   const rain = (() => {
     const cv = $('#matrix'), ctx = cv.getContext('2d'), fs = 14;
-    let drops = [], tint = null, tintUntil = 0, on = true, last = 0;
-    const resize = () => { cv.width = innerWidth; cv.height = innerHeight; drops = Array.from({ length: Math.floor(cv.width / fs) }, () => Math.floor(Math.random() * -40)); };
+    let drops = [], tint = null, tintUntil = 0, last = 0, heat = 0;
+    const words = new Map(); // column -> a word being written down the screen
+    const resize = () => { cv.width = innerWidth; cv.height = innerHeight; drops = Array.from({ length: Math.floor(cv.width / fs) }, () => Math.floor(Math.random() * -40)); words.clear(); };
     resize(); addEventListener('resize', resize);
     function draw(now) {
       requestAnimationFrame(draw);
-      if (!on || now - last < 55) return;
+      if (!cfg.rain || now - last < 55 - heat * 25) return; // a busy net rains faster
       last = now;
       const hot = now < tintUntil;
       ctx.fillStyle = 'rgba(7,9,10,0.08)'; ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.font = fs + 'px monospace';
       for (let i = 0; i < drops.length; i++) {
-        ctx.fillStyle = hot && Math.random() < 0.5 ? tint : Math.random() < 0.12 ? '#aaffcc' : '#1f8b4c';
+        if (words.has(i)) continue;
+        ctx.fillStyle = hot && Math.random() < 0.5 ? tint : Math.random() < 0.12 + heat * 0.2 ? '#aaffcc' : '#1f8b4c';
         ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * fs, drops[i] * fs);
         if (drops[i] * fs > cv.height && Math.random() > 0.975) drops[i] = 0;
         drops[i] += hot ? 2 : 1; // the rain speeds up when something lands
       }
+      ctx.font = 'bold ' + fs + 'px monospace';
+      for (const [col, w] of words) { // redraw the word so far each tick so it stays lit while it types
+        w.i++;
+        for (let j = 0; j < Math.min(w.i, w.text.length); j++) {
+          ctx.fillStyle = C.dark; ctx.fillRect(col * fs, (w.row + j - 1) * fs + 3, fs, fs);
+          ctx.fillStyle = j === w.i - 1 ? '#fff' : C.cream; ctx.fillText(w.text[j], col * fs, (w.row + j) * fs);
+        }
+        if (w.i > w.text.length + 14) { words.delete(col); drops[col] = w.row + w.text.length; }
+      }
     }
-    if (calm) { on = false; } requestAnimationFrame(draw);
-    return { surge(color, ms) { tint = color; tintUntil = performance.now() + ms; }, toggle() { on = !on; if (!on) ctx.clearRect(0, 0, cv.width, cv.height); return on; } };
+    requestAnimationFrame(draw);
+    return {
+      surge(color, ms) { tint = color; tintUntil = performance.now() + ms; },
+      sync() { if (!cfg.rain) ctx.clearRect(0, 0, cv.width, cv.height); },
+      heat(h) { heat = h; },
+      word(text) {
+        if (!cfg.rain || !cfg.rainWords || words.size > 3 || !drops.length) return;
+        const t = String(text).toUpperCase().slice(0, 22);
+        words.set((Math.random() * drops.length) | 0, { text: t, i: 0, row: 3 + ((Math.random() * Math.max(1, cv.height / fs - t.length - 6)) | 0) });
+      },
+    };
   })();
 
   // ================= datamosh flare (Lamp's, lifted from the CTF and queued) =================
@@ -158,15 +194,15 @@
       flare.classList.add('on'); running = true; startT = performance.now(); requestAnimationFrame(frame);
       const shell = $('#shell'); shell.classList.remove('ice-glitch'); void shell.offsetWidth; shell.classList.add('ice-glitch');
     }
-    return (msg) => { if (calm) return; if (running) { if (queue.length < 2) queue.push(msg); } else start(msg); };
+    return (msg) => { if (!cfg.flares) return; if (running) { if (queue.length < 2) queue.push(msg); } else start(msg); };
   })();
 
   // ================= sound (WebAudio chiptune, off until someone asks for it) =================
   const snd = (() => {
-    let ctx = null, on = localStorage.getItem('bw-sound') === '1', lastBlip = 0;
+    let ctx = null, lastBlip = 0;
     const arm = () => { ctx ||= new AudioContext(); ctx.resume(); };
     const tone = (f, d, type = 'square', v = 0.04, at = 0, to = 0) => {
-      if (!on || !ctx) return;
+      if (!cfg.sound || !ctx) return;
       const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
       o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
       g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
@@ -185,10 +221,11 @@
       solve: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.16, 'square', 0.05, i * 0.09)),
     };
     const play = (name, a) => { if (Object.hasOwn(FX, name)) FX[name](a); };
-    const btn = $('#sndBtn'), paint = () => { btn.textContent = on ? 'SOUND ON' : 'SOUND OFF'; btn.classList.toggle('on', on); };
-    play.toggle = () => { on = !on; localStorage.setItem('bw-sound', on ? '1' : '0'); if (on) { arm(); play('up'); } paint(); return on; };
+    const btn = $('#sndBtn'), paint = () => { btn.textContent = cfg.sound ? 'SOUND ON' : 'SOUND OFF'; btn.classList.toggle('on', cfg.sound); };
+    play.set = (v) => { cfg.sound = !!v; saveCfg(); if (cfg.sound) { arm(); play('up'); } paint(); fire('cfg', 'sound'); return cfg.sound; };
+    play.toggle = () => play.set(!cfg.sound);
     btn.addEventListener('click', play.toggle);
-    addEventListener('pointerdown', () => { if (on) arm(); }); // browsers only allow audio after a gesture
+    addEventListener('pointerdown', () => { if (cfg.sound) arm(); }); // browsers only allow audio after a gesture
     paint();
     return play;
   })();
@@ -207,7 +244,7 @@
       face.classList.add('hype'); setTimeout(() => face.classList.remove('hype'), 900);
     }
     const IDLE = ['Ed is watching the wire~ nothing gets past the goggles.', 'quiet net. suspiciously quiet net.', 'counting packets... one packet, two packet...', 'the blackwall holds. for now!', 'type "help" down there if you get bored.'];
-    setInterval(() => say(pick(IDLE)), 17000);
+    setInterval(() => { if (cfg.edTalk) say(pick(IDLE)); }, 17000);
     return say;
   })();
   const LINES = {
@@ -224,7 +261,7 @@
     overtake: ['{op} just passed {rival}! drama!', 'move over {rival}, {op} is coming through~'],
     turf: ['{rival} and {op} are both hammering {box}. share nicely!', 'turf war on {box}: {rival} vs {op}!'],
   };
-  const quip = (k, v, force) => ed(pick(LINES[k]).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '?'), force);
+  const quip = (k, v, force) => cfg.edTalk && ed(pick(LINES[k]).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '?'), force);
 
   // ================= state =================
   const BOXES = {
@@ -246,7 +283,7 @@
     n.hidden = true; // boxes appear when traffic first reaches them
     const meta = el('div', 'box-meta');
     meta.append(b.led = el('span', 'led', 'ONLINE'), b.hits = el('b', '', '0'));
-    n.append(el('div', 'box-tab', b.tab), el('pre', 'box-art', b.art), el('div', 'box-name', b.name), b.iceEl = el('div', 'box-ice'), meta);
+    n.append(el('div', 'box-tab', b.tab), b.artEl = el('pre', 'box-art', b.art), el('div', 'box-name', b.name), b.iceEl = el('div', 'box-ice'), meta);
     $('#boxes').append(n);
     return b;
   }
@@ -301,46 +338,73 @@
 
   // ================= the wire: packets flying from divers to boxes =================
   const wire = (() => {
-    const cv = $('#wire'), ctx = cv.getContext('2d');
-    let dpr = 1; const packets = [], bursts = [], rects = new Map();
+    const cv = $('#wire'), ctx = cv.getContext('2d'), wallEl = $('.wall');
+    let dpr = 1, crossings = 0, bulge = 0, shownBulge = 1;
+    const packets = [], bursts = [], sparks = [], ripples = [], bolts = [], rects = new Map();
     const resize = () => { dpr = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px'; rects.clear(); };
     resize(); addEventListener('resize', resize);
     const rect = (node) => { // cached: a scanner flood must not force layout per event
       const now = performance.now(); let r = rects.get(node);
-      if (!r || now - r.t > 400) { const b = node.getBoundingClientRect(); r = { t: now, x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, top: b.top, bottom: b.bottom }; rects.set(node, r); }
+      if (!r || now - r.t > 400) { const b = node.getBoundingClientRect(); r = { t: now, x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, top: b.top, bottom: b.bottom, left: b.left }; rects.set(node, r); }
       return r;
     };
+    // Packet personalities: scans spray dots, brute force is a fast straight stream, exploits are a
+    // slow comet in the diver's own colour, everything else is a drifting glyph.
     function spawn(op, box, kind, label) {
-      if (calm || document.hidden || packets.length > 240) return;
+      if (!cfg.packets || document.hidden || packets.length > 260) return;
       const list = rect($('#roster')), a = op.card.isConnected ? rect(op.sprite) : list, b = rect(box.el);
       const big = kind === 'exploit' || kind === 'pop' || kind === 'down';
-      const x0 = a.x, y0 = clamp(a.y, list.top, list.bottom), x1 = b.x + rnd(-.3, .3) * b.w, y1 = b.y + rnd(-.3, .3) * b.h;
-      packets.push({ x0, y0, x1, y1, cx: (x0 + x1) / 2 + rnd(-60, 60), cy: (y0 + y1) / 2 + rnd(-140, 140), t: 0, dur: big ? rnd(900, 1300) : rnd(450, 900),
-        color: KIND[kind], big, label, box, kind, key: op.key, g: pick(GLYPHS), trail: [] });
+      const st = !cfg.packetStyles ? 'glyph' : kind === 'scan' ? 'dot' : kind === 'auth' ? 'dash' : kind === 'exploit' ? 'comet' : 'glyph';
+      const x0 = a.x, y0 = clamp(a.y, list.top, list.bottom);
+      for (let n = st === 'dot' ? 3 : 1; n--;) {
+        const x1 = b.x + rnd(-0.3, 0.3) * b.w, y1 = b.y + rnd(-0.3, 0.3) * b.h, straight = st === 'dash';
+        packets.push({ x0, y0, x1, y1, cx: (x0 + x1) / 2 + (straight ? 0 : rnd(-60, 60)), cy: (y0 + y1) / 2 + (straight ? rnd(-14, 14) : rnd(-140, 140)), t: 0,
+          dur: st === 'comet' ? rnd(1300, 1800) : st === 'dash' ? rnd(260, 420) : big ? rnd(900, 1300) : rnd(450, 900),
+          color: st === 'comet' ? op.color : KIND[kind], big, st, max: st === 'comet' ? 44 : big ? 28 : st === 'dash' ? 8 : st === 'dot' ? 4 : 12,
+          label: n ? null : label, box, kind, key: op.key, g: pick(GLYPHS), trail: [], px: x0 });
+      }
+    }
+    function addSparks(x, y, color, n) {
+      for (let i = 0; i < n && sparks.length < 160; i++) sparks.push({ x, y, vx: rnd(-0.22, 0.22), vy: rnd(-0.35, 0.05), t: 0, color });
+    }
+    function bolt(box, op) { // a rule hit: the SIEM strikes back from the box to the diver
+      if (!cfg.packets || document.hidden || !op.card.isConnected || box.el.hidden) return;
+      const a = rect(box.el), b = rect(op.sprite);
+      bolts.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, t: 0 });
     }
     let last = performance.now();
     function frame(now) {
       requestAnimationFrame(frame);
       const dt = Math.min(now - last, 60); last = now;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, innerWidth, innerHeight);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineCap = 'round';
+      const wx = rect(wallEl).left + 2;
       for (let i = packets.length - 1; i >= 0; i--) {
         const p = packets[i]; p.t += dt / p.dur;
         const t = Math.min(p.t, 1), u = 1 - t;
         const x = u * u * p.x0 + 2 * u * t * p.cx + t * t * p.x1, y = u * u * p.y0 + 2 * u * t * p.cy + t * t * p.y1;
-        p.trail.push(x, y); if (p.trail.length > (p.big ? 28 : 12)) p.trail.splice(0, 2);
+        if (p.px < wx && x >= wx && cfg.wallFx) { crossings++; if (ripples.length < 70) ripples.push({ y, t: 0, color: p.color, big: p.big }); }
+        p.px = x;
+        p.trail.push(x, y); if (p.trail.length > p.max) p.trail.splice(0, 2);
         const alpha = focus && p.key !== focus ? 0.12 : 1;
-        ctx.strokeStyle = p.color; ctx.lineWidth = p.big ? 2 : 1;
-        for (let j = 2; j < p.trail.length; j += 2) { ctx.globalAlpha = alpha * (j / p.trail.length) * (p.big ? .8 : .45); ctx.beginPath(); ctx.moveTo(p.trail[j - 2], p.trail[j - 1]); ctx.lineTo(p.trail[j], p.trail[j + 1]); ctx.stroke(); }
-        ctx.globalAlpha = alpha; ctx.fillStyle = p.big ? '#fff' : p.color;
-        ctx.font = (p.big ? 20 : 13) + 'px "DotGothic16", monospace';
-        if (p.big) { ctx.shadowColor = p.color; ctx.shadowBlur = 14; }
-        if (Math.random() < .2) p.g = pick(GLYPHS);
-        ctx.fillText(p.g, x, y); ctx.shadowBlur = 0;
+        ctx.strokeStyle = p.color; ctx.lineWidth = p.st === 'comet' ? 3 : p.big || p.st === 'dash' ? 2 : 1;
+        for (let j = 2; j < p.trail.length; j += 2) { ctx.globalAlpha = alpha * (j / p.trail.length) * (p.big || p.st === 'dash' ? 0.8 : 0.45); ctx.beginPath(); ctx.moveTo(p.trail[j - 2], p.trail[j - 1]); ctx.lineTo(p.trail[j], p.trail[j + 1]); ctx.stroke(); }
+        ctx.globalAlpha = alpha;
+        if (p.st === 'dot') { ctx.fillStyle = p.color; ctx.fillRect(x - 1.5, y - 1.5, 3, 3); }
+        else if (p.st !== 'dash') {
+          ctx.fillStyle = p.big ? '#fff' : p.color;
+          ctx.font = (p.st === 'comet' ? 24 : p.big ? 20 : 13) + 'px "DotGothic16", monospace';
+          if (p.big) { ctx.shadowColor = p.color; ctx.shadowBlur = 14; }
+          if (Math.random() < 0.2) p.g = pick(GLYPHS);
+          ctx.fillText(p.g, x, y); ctx.shadowBlur = 0;
+        }
         if (p.t >= 1) {
           packets.splice(i, 1);
           if (bursts.length < 80) bursts.push({ x, y, t: 0, color: p.color, big: p.big, label: alpha === 1 ? p.label : null });
-          if (p.big) { const n = p.box.el; n.classList.remove('hit'); void n.offsetWidth; n.classList.add('hit'); }
+          if (p.big) {
+            const n = p.box.el; n.classList.remove('hit'); void n.offsetWidth; n.classList.add('hit');
+            if (cfg.boxDamage && p.box.ice < 75) addSparks(x, y, p.color, 10);
+          }
         }
       }
       for (let i = bursts.length - 1; i >= 0; i--) {
@@ -351,14 +415,45 @@
         ctx.strokeRect(b.x - r, b.y - r, r * 2, r * 2); // square rings: it is a terminal, after all
         if (b.label) { ctx.fillStyle = b.color; ctx.font = '22px "VT323", monospace'; ctx.fillText(b.label.toUpperCase(), b.x, b.y - 26 - b.t * 40); }
       }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const k = sparks[i]; k.t += dt / 700;
+        if (k.t >= 1) { sparks.splice(i, 1); continue; }
+        k.vy += dt * 0.0009; const nx = k.x + k.vx * dt, ny = k.y + k.vy * dt;
+        ctx.globalAlpha = 1 - k.t; ctx.strokeStyle = k.t < 0.3 ? '#fff' : k.color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(k.x, k.y); ctx.lineTo(nx, ny); ctx.stroke();
+        k.x = nx; k.y = ny;
+      }
+      // the Blackwall: ripples where packets cross, torn open by the big ones, bulging under a flood
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i]; r.t += dt / (r.big ? 700 : 340);
+        if (r.t >= 1) { ripples.splice(i, 1); continue; }
+        const h = (r.big ? 70 : 22) * (0.3 + r.t);
+        ctx.globalAlpha = (1 - r.t) * (r.big ? 1 : 0.7); ctx.strokeStyle = r.color; ctx.lineWidth = r.big ? 3 : 2;
+        ctx.beginPath(); ctx.moveTo(wx, r.y - h); ctx.quadraticCurveTo(wx + (r.big ? 26 : 10) * (1 - r.t), r.y, wx, r.y + h); ctx.stroke();
+        if (r.big) { ctx.fillStyle = '#fff'; for (let k = -3; k <= 3; k++) { const w = rnd(2, 14) * (1 - r.t); ctx.fillRect(wx - w / 2, r.y + k * h / 3.5, w, h / 5); } }
+      }
+      crossings *= 0.94; bulge += (Math.min(crossings, 24) / 24 - bulge) * 0.1;
+      const want = cfg.wallFx ? 1 + bulge * 1.3 : 1;
+      if (Math.abs(want - shownBulge) > 0.04) { shownBulge = want; wallEl.style.setProperty('--bulge', want.toFixed(2)); }
+      for (let i = bolts.length - 1; i >= 0; i--) {
+        const b = bolts[i]; b.t += dt / 450;
+        if (b.t >= 1) { bolts.splice(i, 1); addSparks(b.x1, b.y1, C.red, 14); continue; }
+        const dx = b.x1 - b.x0, dy = b.y1 - b.y0, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        ctx.beginPath(); ctx.moveTo(b.x0, b.y0);
+        for (let k = 1; k < 10; k++) { const j = rnd(-22, 22); ctx.lineTo(b.x0 + dx * k / 10 + nx * j, b.y0 + dy * k / 10 + ny * j); }
+        ctx.lineTo(b.x1, b.y1);
+        ctx.globalAlpha = 1 - b.t * 0.6; ctx.shadowColor = C.red; ctx.shadowBlur = 18; ctx.strokeStyle = C.red; ctx.lineWidth = 5; ctx.stroke();
+        ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      }
       ctx.globalAlpha = 1;
     }
     requestAnimationFrame(frame);
-    return spawn;
+    return { spawn, bolt, sparks: addSparks, rect };
   })();
 
   // ================= stamps (attack-type callouts) =================
   function stamp(title, sub, color, big) {
+    if (!cfg.stamps) return;
     const box = $('#stamps'), n = el('div', 'stamp' + (big ? ' big' : ''));
     n.style.cssText = `--c:${color};--r:${rnd(-4, 4).toFixed(1)}deg`;
     n.append(el('b', '', title), el('span', '', sub));
@@ -396,6 +491,7 @@
   const RULE_STAGES = [['r:gate', 'G', /invite|gate/i], ['r:disc', 'D', /discovery|forced brows/i], ['r:nosql', 'N', /nosql/i], ['r:vault', 'V', /dead-drop|vault|idor/i],
     ['r:backup', 'B', /backup|exfil/i], ['r:login', 'L', /login/i], ['r:console', 'O', /console/i], ['r:rce', 'X', /probe|rce|command/i], ['r:other', '+', /$^/], ['solve', '\u2605', /$^/]];
   function dress(o, mood) {
+    if (!cfg.moods) mood = '';
     if (o.mood === mood) return;
     o.mood = mood;
     const x = o.sprite.getContext('2d'), px = (c, r, col, w = 1, h = 1) => { x.fillStyle = col; x.fillRect(c, r, w, h); };
@@ -433,11 +529,11 @@
   let prevOrder = [], settleAt = Infinity;
   function rivalry(list) {
     const order = list.slice(0, 6).map((o) => o.key);
-    if (ready && performance.now() > settleAt) for (let i = 0; i < Math.min(3, order.length); i++) {
+    if (cfg.rivalry && ready && performance.now() > settleAt) for (let i = 0; i < Math.min(3, order.length); i++) {
       const o = list[i], was = prevOrder.indexOf(o.key), loser = ops.get(prevOrder[i]);
       if (was > i && loser && loser !== o && o.heat > 5 && once('ot|' + o.key, 30000)) {
         stamp(i ? 'overtake' : 'new leader', `${o.handle} passes ${loser.handle} for #${i + 1}`, C.cream, !i);
-        quip('overtake', { op: o.handle, rival: loser.handle }, true); snd('rival');
+        quip('overtake', { op: o.handle, rival: loser.handle }, true); snd('rival'); if (!i) fire('leader', o);
       }
     }
     prevOrder = order;
@@ -452,8 +548,8 @@
   let saverT = null;
   function saver(quiet) {
     const n = $('#saver');
-    if (!quiet) { if (saverT) { clearInterval(saverT); saverT = null; } n.hidden = true; return; }
-    if (saverT || calm) return;
+    if (!quiet || !cfg.saver) { if (saverT) { clearInterval(saverT); saverT = null; } n.hidden = true; return; }
+    if (saverT) return;
     const art = pick(DOODLES); let i = 0;
     n.hidden = false; n.textContent = '';
     saverT = setInterval(() => { i += 2; n.textContent = art.slice(0, i); if (i > art.length + 400) { clearInterval(saverT); saverT = null; } }, 45);
@@ -495,17 +591,18 @@
     if (ev.flip === 'down') { box.down = true; box.ice = 0; op.heat += 10; }
     if (ev.flip === 'up') box.down = false;
     op.heat += 0.02; dirty = true;
-    feedLine(ev, op);
+    op.boxObj = box; feedLine(ev, op); fire('any', { ev, op, box });
     if (!live) { op.fresh = false; return; }
 
-    wire(op, box, ev.kind, landed || ev.kind === 'pop' ? v.x || '5xx' : null);
+    wire.spawn(op, box, ev.kind, landed || ev.kind === 'pop' ? v.x || '5xx' : null);
+    fire('live', { ev, op, box, landed });
     lastLive = Date.now(); snd('packet', ev.kind);
     if (ev.kind === 'exploit' || ev.kind === 'scan') { // two divers on one box inside 10s
       const l = box.atk, rival = l && l.key !== op.key && Date.now() - l.t < 10000 && ops.get(l.key);
-      if (rival && once('turf|' + box.key, 60000)) { stamp('turf war', `${rival.handle} vs ${op.handle} on ${box.tab}`, C.tomato); quip('turf', { ...v, rival: rival.handle }); snd('rival'); }
+      if (rival && cfg.rivalry && once('turf|' + box.key, 60000)) { stamp('turf war', `${rival.handle} vs ${op.handle} on ${box.tab}`, C.tomato); quip('turf', { ...v, rival: rival.handle }); snd('rival'); }
       box.atk = { key: op.key, t: Date.now() };
     }
-    if (op.fresh) { op.fresh = false; quip('join', v); }
+    if (op.fresh) { op.fresh = false; quip('join', v); fire('join', op); }
     if (ev.tool && once(`tool|${op.key}|${ev.tool}`, 25000)) { stamp(`${ev.tool} detected`, `${op.handle} -> ${box.tab}`, C.amber); quip('scan', v); snd('scan'); rain.surge(C.amber, 1500); }
     if (ev.kind === 'exploit' && once(`xpl|${op.key}|${v.x}|${landed}`, 8000)) {
       stamp(`${v.x} ${landed ? 'landed?' : 'attempt'}`, `${op.handle} -> ${box.tab} (${ev.status})`, landed ? C.magenta : C.cyan, landed);
@@ -519,7 +616,7 @@
   // Flag captures (CTFd, or the mock). Matched to a diver by player id, else by handle.
   function onSolve(s, live) {
     if (seen.has('s' + s.id)) return;
-    seen.add('s' + s.id); stats.solve++;
+    seen.add('s' + s.id); stats.solve++; fire('mark', { ts: s.ts, type: 'flag' });
     const o = ops.get(s.player) || [...ops.values()].find((p) => p.handle.toLowerCase() === String(s.user).toLowerCase());
     const user = o ? o.handle : String(s.user).slice(0, 18), chal = String(s.challenge).slice(0, 28);
     if (o) {
@@ -531,7 +628,7 @@
     lastLive = Date.now();
     if (s.first) fireFlare(`FIRST BLOOD // ${user}`);
     stamp(s.first ? 'first blood' : 'flag captured', `${user} solved ${chal}`, C.cream, true);
-    quip(s.first ? 'blood' : 'solve', { op: user, x: chal }, true); snd('solve'); rain.surge(C.cream, 3500);
+    quip(s.first ? 'blood' : 'solve', { op: user, x: chal }, true); snd('solve'); rain.surge(C.cream, 3500); fire('solve', { o, user, chal, first: s.first });
   }
 
   // Real NG-SIEM correlation-rule hits. They trail the traffic by the rule's schedule (5 to 15 min).
@@ -543,11 +640,13 @@
     const name = String(r.rule).slice(0, 60);
     const stage = RULE_STAGES.find(([, , re]) => re.test(name)) || RULE_STAGES[RULE_STAGES.length - 2];
     o.chain.add(stage[0]); o.rules.set(name, (o.rules.get(name) || 0) + 1); o.heat += r.sev / 10;
-    note(o, r.ts, 'RULE: ' + name); stats.rule++; dirty = true;
+    note(o, r.ts, 'RULE: ' + name); stats.rule++; dirty = true; fire('mark', { ts: r.ts, type: 'rule' });
     if (!live || !once(`rule|${o.key}|${name}`, 60000)) return;
     o.fresh = false; lastLive = Date.now();
     stamp('rule fired', `${name} // ${o.handle}`, r.sev >= 70 ? C.red : C.amber, r.sev >= 70);
     quip('rule', { op: o.handle, x: name }, true); snd('scan'); rain.surge(C.red, 2000);
+    if (o.boxObj) wire.bolt(o.boxObj, o);
+    fire('rule', { o, name, sev: r.sev });
   }
 
   // ================= render (4Hz, only what changed) =================
@@ -586,7 +685,7 @@
       dress(o, now < o.crownUntil ? 'crown' : now < o.popUntil ? 'shades' : idle > 60000 ? 'sleep' : live && o.kind === 'scan' ? 'hat' : live && o.kind === 'auth' ? 'sweat' : '');
     });
     rivalry(list); renderCard(focus && ops.get(focus)); saver(ready && now - lastLive > 60000);
-    $('#hot').textContent = spoiler || !hot.size ? '' : 'HOT PATHS  ' + [...hot].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p.slice(0, 24)} x${Math.round(n)}`).join('  |  ');
+    $('#hot').textContent = spoiler || !cfg.hotPaths || !hot.size ? '' : 'HOT PATHS  ' + [...hot].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p.slice(0, 24)} x${Math.round(n)}`).join('  |  ');
     if (dirty) { dirty = false; $('#roster').replaceChildren(...list.slice(0, room).map((o) => o.card)); }
     $('#sOps').textContent = active; $('#sRate').textContent = stats.times.length;
     $('#sScan').textContent = stats.scan; $('#sXpl').textContent = stats.xpl; $('#sPop').textContent = stats.pop; $('#sFlag').textContent = stats.solve;
@@ -595,18 +694,19 @@
       const d = el('div'); d.append(el('b', '', b.tab + ' '), el('span', 'bar', bar(b.req / top, 12)), ` ${b.req} req · `, el('em', '', `${b.xpl} xpl`), ' · ', el('u', '', `${b.pop} pop`));
       return d;
     }));
+    fire('render', { now, list });
   }
   setInterval(render, 250);
 
   // ================= console =================
   const CMDS = {
-    help: () => 'focus <name> | all | who | sound | flare [text] | rain | bang | clear',
+    help: () => 'settings | podium | focus <name> | all | who | sound | fx high/low/off | flare [text] | rain | bang | clear',
     sound: () => (snd.toggle() ? 'sound on! beep boop~' : 'sound off. shhh.'),
     who: () => [...ops.values()].sort((a, b) => b.heat - a.heat).slice(0, 5).map((o) => `${o.handle}:${Math.round(o.heat)}`).join('  ') || 'nobody yet!',
     all: () => (setFocus(null), null),
     focus: (a) => { const o = [...ops.values()].find((p) => p.handle.toLowerCase().startsWith(a)); if (!o) return `no diver called "${a}"`; setFocus(o.key); return null; },
     flare: (a) => (fireFlare(a || 'TRACE SPIKE'), 'bzzzt!'),
-    rain: () => (rain.toggle() ? 'rain on~' : 'rain off. boo.'),
+    rain: () => { cfg.rain = !cfg.rain; saveCfg(); rain.sync(); fire('cfg', 'rain'); return cfg.rain ? 'rain on~' : 'rain off. boo.'; },
     bang: () => (rain.surge(C.tomato, 2500), 'Bang.'),
     clear: () => (feed.replaceChildren(), 'wiped the wire.'),
   };
@@ -618,11 +718,15 @@
     if (r) ed(r, true);
   });
 
+  // everything the effects layer (fx.js) is allowed to touch
+  window.BW = { on, fire, cfg, saveCfg, DEFAULTS, CALM_OFF, C, KIND, GLYPHS, $, el, rnd, pick, clamp, ops, allBoxes, rain, wire, snd, ed, fireFlare, stamp, once, hhmmss, stats, CMDS,
+    state: () => ({ focus, ready, spoiler }) };
+
   // ================= link =================
   const es = new EventSource('/events');
   const setLink = (ok, msg) => { const n = $('#link'); n.textContent = ok ? 'LINK UP' : 'LINK LOST'; n.title = msg || ''; n.classList.toggle('bad', !ok); if (!ok && msg) ed('link trouble: ' + msg, true); };
   es.addEventListener('hello', (e) => {
-    const h = JSON.parse(e.data); names = h.names || {}; spoiler = !!h.spoilerSafe; if (h.rules && !ops.size) STAGES = RULE_STAGES; settleAt = performance.now() + 4000;
+    const h = JSON.parse(e.data); names = h.names || {}; fire('hello', h); spoiler = !!h.spoilerSafe; if (h.rules && !ops.size) STAGES = RULE_STAGES; settleAt = performance.now() + 4000;
     const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source === 'replay' ? 'REPLAY' : h.source.toUpperCase() + ' LIVE' + (h.spoilerSafe ? ' · SPOILER-SAFE' : ''); s.classList.toggle('live', h.source !== 'mock' && h.source !== 'replay');
     setLink(h.status.ok, h.status.msg);
     ready = false; setTimeout(() => { ready = true; }, 600); // backlog arrives first: count it, do not animate it
