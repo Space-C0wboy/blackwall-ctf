@@ -31,7 +31,9 @@ body::before { /* vignette so the rain falls into the dark */
 /* ---- header ------------------------------------------------------------------------------ */
 .top { display: grid; grid-template-columns: auto 1fr minmax(18rem, 26vw); gap: .3rem 2rem; align-items: end; }
 /* one status line across the very top: where the feed comes from on the left, Ed's vitals and the controls on the right */
-.topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: .2rem 1.5rem; flex-wrap: wrap; }
+.topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: .2rem 1.5rem; }
+.topbar > .sub, .topbar > .life-line { flex: none; }
+@media (max-width: 1250px) { .topbar { flex-wrap: wrap; } }
 .topbar .sub { margin-top: 0; }
 .kana { font-family: var(--kana); color: var(--tomato); letter-spacing: .3em; font-size: .85rem; }
 h1 { margin: 0; font: 400 clamp(2.4rem, 4.2vw, 5rem)/.85 var(--pix); letter-spacing: .04em; white-space: nowrap; }
@@ -381,6 +383,14 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .letter { place-items: center; grid-template-rows: 1fr auto; }
 .letter pre { position: relative; margin: 0; padding: 2rem 2.6rem; background: #f3ead2; color: #2b2418; font: 700 clamp(1.1rem, 1.7vw, 1.7rem)/1.3 Caveat, "Comic Sans MS", cursive; white-space: pre-wrap; rotate: -1deg; box-shadow: 10px 12px 0 rgba(0,0,0,.5); min-width: min(34rem, 86vw); min-height: 50vh; }
 @media (prefers-reduced-motion: reduce) { .adbox, .sticky.fall, .side { animation: none; } }
+
+.bank { flex: 1 1 0; justify-content: center; display: flex; gap: .9rem; align-items: baseline; font-size: .82rem; letter-spacing: .08em; white-space: nowrap; overflow: hidden; min-width: 0; }
+.bank[hidden] { display: none; }
+.bank b { font-weight: normal; color: var(--green); } .bank span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.bank.low b { color: var(--amber); } .bank.broke b { color: var(--red); font-weight: bold; }
+.bank.hit { animation: bankHit .9s steps(3); } .bank.gain { animation: bankGain .9s steps(3); }
+@keyframes bankHit { 0%, 60% { color: var(--red); text-shadow: 0 0 10px var(--red); translate: 0 1px; } }
+@keyframes bankGain { 0%, 60% { text-shadow: 0 0 10px var(--green); } }
 
 @media (max-width: 1100px) {
   html, body { overflow: auto; }

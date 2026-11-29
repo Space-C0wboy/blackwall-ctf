@@ -124,6 +124,11 @@ Each piece has its own switch under OPERATOR LIFE on the settings screen:
   shorter and worse. A note falls off when a box goes down. Stains never get cleaned.
 - **Wall scars**: each challenge the room solves leaves a crack in the Blackwall that does not heal.
 - **Ad break-ins** in the corner, and **street noise** (`BLOCK NOTICE` items) in the news ticker.
+- **Bank balance** (status bar, centre): Ed's account in eurodollars, starting at 50,000. A flag
+  drains it, a landed exploit is the loot sold on the darkweb, a pop or a dead box costs downtime,
+  and a rule hit claws a little back. Ed also spends it on noodles. Amounts are derived from the
+  event itself, so a reload lands on the same balance. Each diver's take shows on their card and
+  earns the `BIGGEST HEIST` award on the podium.
 - **Resignation letter**: types itself when the last challenge falls, then the podium lands on top
   of it. Type `resign` to play it at the closing ceremony whatever the scoreboard says.
 

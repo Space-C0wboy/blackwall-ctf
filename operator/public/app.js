@@ -14,7 +14,7 @@
   const DEFAULTS = { sound: false, rain: true, packets: true, stamps: true, flares: true, edTalk: true, saver: true, hotPaths: true, rivalry: true, moods: true,
     boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true, health: true, stuck: true, ticker: true, news: true, scores: true,
     morale: true, edWindows: true, alerts: true, typos: true, afk: true, stains: true, stickies: true, shiftLog: true, wrongCalls: true, wallScars: true,
-    desperate: true, resignation: true, ads: true, street: true, projector: false };
+    desperate: true, resignation: true, ads: true, street: true, bank: true, projector: false };
   const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot', 'ads'];
   const cfg = { ...DEFAULTS };
   if (calm) for (const k of CALM_OFF.concat('rain', 'packets')) cfg[k] = false; // reduced-motion starts quiet
@@ -575,7 +575,7 @@
     $('#cardBody').textContent = [
       `id      ${o.key}`, `ip      ${o.ip || '?'}`, `seen    ${hhmmss(o.first)} -> ${hhmmss(o.last)}`,
       `score   heat ${Math.round(o.heat)} | ${o.req} req | ${o.scan} scan | ${o.xpl} xpl | ${o.pop} pop | ${o.solves} flag`,
-      `badges  ${o.badges.join(' ') || 'none yet'}`, `driver  ${o.client || 'unknown'}`, `ai      ${list(o.ais)}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
+      `badges  ${o.badges.join(' ') || 'none yet'}`, ...(o.loot ? [`loot    €$ ${o.loot.toLocaleString('en-US')} out of Ed's account`] : []), `driver  ${o.client || 'unknown'}`, `ai      ${list(o.ais)}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
       `tricks  ${[...o.tagc].map(([t, n]) => `${t} x${n}`).join(', ') || 'none yet'}`,
       ...(STAGES === RULE_STAGES ? [`rules   ${[...o.rules].map(([t, n]) => `${t} x${n}`).join('; ') || 'none fired yet'}`] : []),
       '', '-- session --', strip(o), ...o.miles.slice(-8).map(([ts, l, t]) => `${hhmmss(ts)}  ${l} ${t}`),
@@ -595,7 +595,7 @@
   const told = new Set(), firstTime = (k) => !told.has(k) && !!told.add(k);
   function milestone(o, ts, letter, text, score, color) { // the session story, and the pool the highlight reel picks from
     o.miles.push([ts, letter, text]); if (o.miles.length > 80) o.miles.shift();
-    fire('moment', { ts, score, title: text, o, color });
+    fire('moment', { ts, score, title: text, o, color, letter });
   }
 
   // ================= box card (shown while a box is selected) =================

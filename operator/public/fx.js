@@ -199,6 +199,7 @@
       ['GHOST', best((p) => p.solves / (p.req + 1), (p) => p.solves > 0), (p) => `${p.solves} flag${p.solves === 1 ? '' : 's'} in only ${p.req} requests`],
       ['MOST AI-ASSISTED', best((p) => p.ais.size * 1e6 + p.req, (p) => !!p.ai), (p) => [...p.ais].join(', ')],
       ['SHARPSHOOTER', best((p) => p.landed), (p) => `${p.landed} exploits landed`],
+      ['BIGGEST HEIST', best((p) => p.loot || 0), (p) => `€$ ${p.loot.toLocaleString('en-US')} out of Ed's account`],
       ['NIGHT OWL', best((p) => p.req, (p) => !!p.owl), (p) => 'diving before 5am'],
       ['KICKER', ops.get(B.state().kicker), (p) => 'first to break a box'],
     ]) {
@@ -270,6 +271,7 @@
       ['afk', 'Away from keyboard', 'a "brb" note over Ed at bad moments'],
       ['wrongCalls', 'Wrong calls', 'Ed declares victory just before a flag lands'],
       ['desperate', 'Desperate measures', 'Ed types useless fixes into the console late on'],
+      ['bank', 'Bank balance', "Ed's eddies, drained by flags, darkweb sales and downtime"],
       ['stickies', 'Sticky notes', 'passwords and warnings stuck to the screen'],
       ['stains', 'Coffee and ramen', 'stains that pile up and never get cleaned'],
       ['shiftLog', 'Shift log', 'a handwritten log that gets shorter and worse'],

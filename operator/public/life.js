@@ -51,7 +51,37 @@
       m.className = 'mor mor' + stage;
     }
     $('#edFace').className = $('#edFace').className.replace(/ ?mood\d/g, '') + (cfg.morale ? ' mood' + stage : '');
-    paintAlerts(); paintStains(); paintStickies(); paintScars(); paintLog();
+    paintBank(); paintAlerts(); paintStains(); paintStickies(); paintScars(); paintLog();
+  }
+
+  // ================= bank balance =================
+  // Ed's account, in eurodollars. Every milestone moves it: a flag is a straight drain, a landed exploit
+  // is the loot being sold on the darkweb, a pop or a dead box is downtime, a rule hit claws a little back.
+  // Amounts are derived from the milestone itself, so a reload or restart lands on the same balance.
+  const START = 50000, eddies = (n) => `€$ ${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
+  const h32 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const LEDGER = { '★': [-2000, 1500, 'drained by'], X: [-400, 600, 'darkweb sale by'], P: [-250, 300, 'incident cleanup after'], D: [-900, 600, 'downtime, thanks to'], R: [120, 200, 'bounty clawed back from'] };
+  let balance = START, lastTx = '', flash = 0;
+  on('moment', (m) => {
+    const row = LEDGER[m.letter];
+    if (!row) return;
+    const amt = row[0] + Math.sign(row[0]) * (h32(m.title + m.o.key) % (row[1] + 1));
+    balance += amt;
+    if (amt < 0) m.o.loot = (m.o.loot || 0) - amt;
+    lastTx = `${amt < 0 ? '▼' : '▲'} ${eddies(amt)}  ${row[2]} ${m.o.handle}`; flash = amt < 0 ? -1 : 1;
+  });
+  const TREATS = [['NOODLE HUT', 18], ['VEND-O-MATIC 22F', 6], ['NEON KNIGHTS season pass', 40], ['energy drink x6', 22], ['"retail therapy"', 135], ['late fee', 75]];
+  setInterval(() => { // Ed also spends it himself, more often as things get worse
+    if (!cfg.bank || !live() || Math.random() > 0.15 + stage * 0.1) return;
+    const [what, cost] = pick(TREATS); balance -= cost; lastTx = `▼ ${eddies(cost)}  ${what}`; flash = -1;
+  }, 240000);
+  function paintBank() {
+    const n = $('#bank'); n.hidden = !cfg.bank;
+    if (!cfg.bank) return;
+    $('#bankBal').textContent = `ACCT ${balance < 0 ? '-' : ''}${eddies(balance)}${balance < 0 ? ' OVERDRAWN' : ''}`;
+    $('#bankTx').textContent = lastTx;
+    n.className = 'bank' + (balance < 0 ? ' broke' : balance < START * 0.4 ? ' low' : '') + (flash < 0 ? ' hit' : flash > 0 ? ' gain' : '');
+    flash = 0;
   }
 
   // ================= missed alerts =================
@@ -210,7 +240,7 @@
   const closeLetter = () => { if (letter) { letter.remove(); letter = null; } };
   function resign() {
     closeLetter();
-    const text = `TO: whoever is still in charge\nFROM: Ed, Blackwall night desk\nRE: all of it\n\nThey got everything. Every box, every flag.\nI watched ${alerts} alerts go by and answered ${acked}.\n\nIn my defence the coffee machine has been broken\nsince Tuesday and nobody told me about act 2.\n\nPlease accept this as my resignation, effective\nwhenever you find it.\n\nThe divers were good. Tell them I said so.\n\n  - Ed\n\nP.S. the admin password is on a sticky note.\n     it was always on a sticky note.`;
+    const text = `TO: whoever is still in charge\nFROM: Ed, Blackwall night desk\nRE: all of it\n\nThey got everything. Every box, every flag.\nI watched ${alerts} alerts go by and answered ${acked}.\nThe account is ${balance < 0 ? 'overdrawn by ' + eddies(balance) : 'down to ' + eddies(balance)}.\n\nIn my defence the coffee machine has been broken\nsince Tuesday and nobody told me about act 2.\n\nPlease accept this as my resignation, effective\nwhenever you find it.\n\nThe divers were good. Tell them I said so.\n\n  - Ed\n\nP.S. the admin password is on a sticky note.\n     it was always on a sticky note.`;
     letter = el('div', 'podium letter'); letter.setAttribute('role', 'dialog'); letter.setAttribute('aria-label', 'Resignation letter');
     const pre = el('pre');
     letter.append(pre, el('p', 'pod-foot', 'click or press Esc to close')); letter.addEventListener('click', closeLetter); document.body.append(letter);
