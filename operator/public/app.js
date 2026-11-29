@@ -12,7 +12,7 @@
 
   // ================= settings (persisted; the settings screen in fx.js edits these) =================
   const DEFAULTS = { sound: false, rain: true, packets: true, stamps: true, flares: true, edTalk: true, saver: true, hotPaths: true, rivalry: true, moods: true,
-    boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true };
+    boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true, health: true, stuck: true, projector: false };
   const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot'];
   const cfg = { ...DEFAULTS };
   if (calm) for (const k of CALM_OFF.concat('rain', 'packets')) cfg[k] = false; // reduced-motion starts quiet
@@ -275,17 +275,22 @@
   };
   const ops = new Map(), seen = new Set(), cool = new Map();
   const stats = { scan: 0, xpl: 0, pop: 0, solve: 0, rule: 0, times: [] };
+  const STUCK_MS = 20 * 60000;
+  let focusBox = null;
   let names = {}, focus = null, dirty = true, spoiler = false, kicker = null, ready = false, lastLive = Date.now();
   const once = (key, ms) => { const now = Date.now(); if ((cool.get(key) || 0) > now) return false; cool.set(key, now + ms); return true; };
 
   function mountBox(k, b) {
-    Object.assign(b, { key: k, req: 0, xpl: 0, pop: 0, ice: 100, down: false, crackedUntil: 0 });
+    Object.assign(b, { key: k, req: 0, xpl: 0, pop: 0, ice: 100, down: false, crackedUntil: 0, by: new Map(), tagc: new Map(), times: [] });
     const n = b.el = el('div', 'box');
     n.style.cssText = `--x:${b.x};--y:${b.y};--r:${b.r};--c:${b.c}`;
     n.hidden = true; // boxes appear when traffic first reaches them
     const meta = el('div', 'box-meta');
     meta.append(b.led = el('span', 'led', 'ONLINE'), b.hits = el('b', '', '0'));
     n.append(el('div', 'box-tab', b.tab), b.artEl = el('pre', 'box-art', b.art), el('div', 'box-name', b.name), b.iceEl = el('div', 'box-ice'), meta);
+    n.tabIndex = 0; n.setAttribute('role', 'button'); n.title = 'click for who is attacking this box';
+    const open = () => { const on = focusBox !== b; if (on && focus) setFocus(null); focusBox = on ? b : null; };
+    n.addEventListener('click', open); n.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
     $('#boxes').append(n);
     return b;
   }
@@ -316,7 +321,7 @@
     if ([...ops.values()].some((p) => p.handle === handle)) handle += '-' + (h >>> 24).toString(16);
     const s = critter(key), disp = el('canvas'); disp.width = disp.height = 12;
     o = { key, handle: String(handle).slice(0, 18), color: s.color, base: s.canvas, sprite: disp, first: Date.now(), solves: 0, popUntil: 0, crownUntil: 0,
-      tools: new Set(), ais: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
+      tools: new Set(), ais: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], miles: [], mins: new Map(), landed: 0, sig: -1, progAt: 0, sinceProg: 0, req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
     const c = o.card = el('button', 'op'); c.type = 'button';
     const main = el('div'), h1 = el('div', 'op-h'), nm = el('span', '', o.handle);
     nm.style.color = o.color;
@@ -333,7 +338,7 @@
     return o;
   }
   function setFocus(key) {
-    focus = key; dirty = true;
+    focus = key; dirty = true; if (key) focusBox = null;
     for (const n of $('#feed').children) n.classList.toggle('dim', !!key && n.dataset.k !== key);
     ed(key ? `locked on ${ops.get(key).handle}. Ed is staring.` : 'watching everybody again~', true);
   }
@@ -467,7 +472,22 @@
   // ================= feed =================
   const feed = $('#feed'); let lastLn = null;
   const hhmmss = (ts) => new Date(ts).toTimeString().slice(0, 8);
+  // The feed keeps a few thousand events behind what is on screen so the filter box can search them.
+  const hist = []; let flt = [];
+  const hay = (ev, op) => `${op.handle} ${op.key} ${ev.ip} ${ev.method} ${ev.path}${ev.query ? '?' + ev.query : ''} ${ev.status} ${ev.kind} ${ev.tags.join(' ')} ${ev.tool || ''} ${ev.ai || ''} ${ev.box} ${ev.host}`.toLowerCase();
+  const passes = (ev, op) => { if (!flt.length) return true; const h = hay(ev, op); return flt.every((w) => h.includes(w)); };
   function feedLine(ev, op) {
+    hist.push([ev, op]); if (hist.length > 6000) hist.splice(0, 1000);
+    if (passes(ev, op)) drawLine(ev, op);
+  }
+  $('#flt').addEventListener('input', (e) => { // every word must match: "corgi 404", "nosqli act1", "10.0.0.7 post"
+    flt = e.target.value.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+    const hits = hist.filter(([ev, op]) => passes(ev, op));
+    feed.replaceChildren(); lastLn = null;
+    for (const [ev, op] of hits.slice(-400)) drawLine(ev, op);
+    $('#fltN').textContent = flt.length ? `${hits.length} of ${hist.length}` : '';
+  });
+  function drawLine(ev, op) {
     const tag = ev.flip === 'down' ? 'box down' : ev.kind === 'pop' ? '5xx' : ev.tags[0] || ev.tool || (ev.kind === 'auth' ? 'login' : '');
     const ck = `${op.key}|${ev.kind}|${tag}|${ev.box}`;
     const text = ev.path + (ev.query ? '?' + ev.query : '');
@@ -550,7 +570,39 @@
       `badges  ${o.badges.join(' ') || 'none yet'}`, `driver  ${o.client || 'unknown'}`, `ai      ${list(o.ais)}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
       `tricks  ${[...o.tagc].map(([t, n]) => `${t} x${n}`).join(', ') || 'none yet'}`,
       ...(STAGES === RULE_STAGES ? [`rules   ${[...o.rules].map(([t, n]) => `${t} x${n}`).join('; ') || 'none fired yet'}`] : []),
+      '', '-- session --', strip(o), ...o.miles.slice(-8).map(([ts, l, t]) => `${hhmmss(ts)}  ${l} ${t}`),
       '', '-- recent --', ...(o.log.length ? o.log.map(([ts, t, n]) => `${hhmmss(ts)}  ${t}${n > 1 ? ' x' + n : ''}`) : ['nothing notable. yet.']),
+    ].join('\n');
+  }
+  // One diver's whole session on one line: activity level per slice, with a letter where something happened
+  // (★ flag, R rule hit, X exploit landed, P 5xx, D box down, A AI spotted).
+  function strip(o) {
+    const cells = 44, w = Math.max(o.last - o.first, 60000) / cells, cnt = new Array(cells).fill(0);
+    const at = (ts) => clamp(Math.floor((ts - o.first) / w), 0, cells - 1);
+    for (const [m, n] of o.mins) cnt[at(m * 60000)] += n;
+    const max = Math.max(1, ...cnt), out = cnt.map((n) => (n ? SPARK[Math.max(1, Math.ceil(n / max * 8))] : '·'));
+    for (const [ts, l] of o.miles) out[at(ts)] = l;
+    return `${hhmmss(o.first)} ${out.join('')} ${hhmmss(o.last)}`;
+  }
+  const told = new Set(), firstTime = (k) => !told.has(k) && !!told.add(k);
+  function milestone(o, ts, letter, text, score, color) { // the session story, and the pool the highlight reel picks from
+    o.miles.push([ts, letter, text]); if (o.miles.length > 80) o.miles.shift();
+    fire('moment', { ts, score, title: text, o, color });
+  }
+
+  // ================= box card (shown while a box is selected) =================
+  function renderBox(b, now) {
+    $('#card').hidden = false; $('#cardName').textContent = b.tab;
+    $('#cardFace').getContext('2d').clearRect(0, 0, 12, 12);
+    while (b.times.length && now - b.times[0] > 60000) b.times.shift();
+    const who = [...b.by].map(([k, c]) => [ops.get(k), c]).filter(([o]) => o).sort((a, z) => z[1].n - a[1].n);
+    $('#cardBody').textContent = [
+      `name     ${b.name}`, `status   ${b.led.textContent} | ICE ${Math.round(b.ice)}%`,
+      `traffic  ${b.req} req | ${b.times.length}/min | ${b.xpl} xpl | ${b.pop} pop`,
+      `tricks   ${[...b.tagc].map(([t, [n, l]]) => `${t} ${n} tries, ${l} landed?`).join('; ') || 'none yet'}`,
+      '', `-- attackers (${who.length}) --`,
+      ...(who.length ? who.slice(0, 12).map(([o, c], i) => `${String(i + 1).padStart(2)}. ${o.handle.padEnd(18)} ${c.n} req | ${c.xpl} xpl | ${c.landed} landed?`) : ['nobody yet.']),
+      '', 'click the box again to close',
     ].join('\n');
   }
 
@@ -599,13 +651,26 @@
   function onEvent(ev, live) {
     if (seen.has(ev.id)) return; // reconnects replay the server backlog
     seen.add(ev.id); if (seen.size > 6000) { let n = 3000; for (const k of seen) { seen.delete(k); if (!--n) break; } }
+    // projector mode: mask how a rung was solved before anything can show it (same masking as SPOILER_SAFE on the server)
+    if (spoiler) ev = { ...ev, query: ev.query ? '\u2592\u2592\u2592' : '', path: ev.path.split('/').slice(0, 3).join('/'), tags: ev.tags.length ? ['exploit'] : [] };
     const op = getOp(ev), box = boxFor(String(ev.box)), v = { op: op.handle, box: box.tab, x: ev.tags[0] || ev.tool };
     const landed = ev.kind === 'exploit' && ev.status < 400;
-    op.req++; op.last = live ? Date.now() : Math.max(op.last, ev.ts); op.kind // restored history keeps its own clock = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
+    const t = live ? Date.now() : ev.ts; // restored history keeps its own clock
+    if (!op.req) op.first = t;
+    op.req++; op.last = Math.max(op.last, t); op.kind = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
+    const mi = Math.floor(t / 60000); op.mins.set(mi, (op.mins.get(mi) || 0) + 1);
     op.boxes.add(box.tab); if (ev.tool) op.tools.add(ev.tool);
     if (ev.client && (ev.client !== 'browser' || !op.client)) op.client = ev.client; if (ev.ai) { op.ais.add(ev.ai); if (ev.ai !== 'agent?' || !op.ai) op.ai = ev.ai; } // a declared name beats the guess
     for (const t of ev.tags) op.tagc.set(t, (op.tagc.get(t) || 0) + 1);
     op.chain.add(ev.kind === 'ok' ? 'recon' : ev.kind === 'down' ? 'pop' : ev.kind);
+    if (landed) op.landed++;
+    // progress = anything new (stage, box, trick, flag, rule, first landing). Grinding with none of it is how "stuck" is spotted.
+    const sig = op.chain.size + op.boxes.size + op.tagc.size + op.solves + op.rules.size + (op.landed ? 1 : 0);
+    if (sig !== op.sig) { op.sig = sig; op.progAt = t; op.sinceProg = 0; } else op.sinceProg++;
+    if (landed && firstTime(`x|${op.key}|${v.x}`)) milestone(op, t, 'X', `${v.x} landed? on ${box.tab}`, 40, C.magenta);
+    if (ev.kind === 'pop' && firstTime(`p|${op.key}|${box.key}|${Math.floor(t / 600000)}`)) milestone(op, t, 'P', `5xx out of ${box.tab}`, 50, C.red);
+    if (ev.flip === 'down') milestone(op, t, 'D', `${box.tab} went down`, 60, C.red);
+    if (ev.ai && firstTime(`a|${op.key}|${ev.ai}`)) milestone(op, t, 'A', ev.ai === 'agent?' ? 'agentic loop spotted' : `AI tool: ${ev.ai}`, ev.ai === 'agent?' ? 20 : 35, C.cyan);
     if (new Date(ev.ts).getHours() < 5) op.owl = true;
     if (ev.kind === 'pop') op.popUntil = Date.now() + 30000;
     if ((ev.kind === 'pop' || ev.flip === 'down') && !kicker) kicker = op.key;
@@ -614,6 +679,9 @@
     const bi = Math.floor(op.last / 3000); if (bi !== op.bt) { const d = Math.min(bi - op.bt, 18); op.buckets.splice(0, d); while (op.buckets.length < 18) op.buckets.push(0); op.bt = bi; }
     op.buckets[17]++;
     box.req++; box.el.hidden = false;
+    const by = box.by.get(op.key) || { n: 0, xpl: 0, landed: 0 }; by.n++; if (ev.kind === 'exploit') by.xpl++; if (landed) by.landed++; box.by.set(op.key, by);
+    box.times.push(t); if (box.times.length > 3000) box.times.splice(0, 1000);
+    for (const g of ev.tags) { const c = box.tagc.get(g) || [0, 0]; c[0]++; if (landed) c[1]++; box.tagc.set(g, c); }
     stats.times.push(op.last);
     if (ev.kind === 'scan') { op.scan++; stats.scan++; op.heat += 0.05; }
     if (ev.kind === 'exploit') { op.xpl++; box.xpl++; stats.xpl++; op.heat += landed ? 8 : 3; box.ice = Math.max(0, box.ice - (landed ? 12 : 5)); }
@@ -657,6 +725,7 @@
     if (o) {
       o.solves++; o.heat += s.first ? 40 : 25; o.chain.add('solve'); if (s.first) o.blood = true;
       note(o, s.ts, `${s.first ? 'FIRST BLOOD' : 'solved'}: ${chal}`); dirty = true;
+      milestone(o, s.ts, '\u2605', `${s.first ? 'FIRST BLOOD' : 'flag'}: ${chal}`, s.first ? 100 : 70, C.cream);
     }
     if (!live) return;
     if (o) o.crownUntil = Date.now() + 60000;
@@ -672,9 +741,10 @@
     seen.add('u' + r.id);
     // ip-only hits (rules that group by source.ip) go to the diver already seen on that ip
     const o = ops.get(r.player) || (!r.player && [...ops.values()].find((p) => p.ip === r.ip)) || getOp({ player: r.player, ip: r.ip });
-    const name = String(r.rule).slice(0, 60);
-    const stage = RULE_STAGES.find(([, , re]) => re.test(name)) || RULE_STAGES[RULE_STAGES.length - 2];
+    const real = String(r.rule).slice(0, 60), name = spoiler ? 'detection rule' : real; // rule names give the technique away
+    const stage = RULE_STAGES.find(([, , re]) => re.test(real)) || RULE_STAGES[RULE_STAGES.length - 2];
     o.chain.add(stage[0]); o.rules.set(name, (o.rules.get(name) || 0) + 1); o.heat += r.sev / 10;
+    if (firstTime(`r|${o.key}|${real}`)) milestone(o, r.ts, 'R', 'RULE: ' + name, 20 + r.sev / 2, C.amber);
     note(o, r.ts, 'RULE: ' + name); stats.rule++; dirty = true; fire('mark', { ts: r.ts, type: 'rule' });
     if (!live || !once(`rule|${o.key}|${name}`, 60000)) return;
     o.fresh = false; lastLive = Date.now();
@@ -714,12 +784,19 @@
       o.spEl.textContent = o.buckets.map((n) => SPARK[Math.ceil(n / max * 8)]).join('');
       o.nEl.textContent = Math.round(o.heat); o.nEl.append(el('small', '', `${o.req}r ${o.xpl}x ${o.pop}p`));
       o.card.className = 'op' + (live ? ' live' : '') + (idle > 60000 ? ' away' : '') + (focus === o.key ? ' focus' : '');
-      o.badges = [o.ai && (o.ai === 'agent?' ? 'BOT?' : 'AI'), o.blood && '1ST', o === loud && 'LOUD', o === ghost && 'GHOST', o.key === kicker && 'KICKER', o.owl && 'OWL'].filter(Boolean);
+      o.stuck = cfg.stuck && !spoiler && o.sinceProg >= 40 && now - o.progAt > STUCK_MS && idle < 300000;
+      o.badges = [o.stuck && 'STUCK', o.ai && (o.ai === 'agent?' ? 'BOT?' : 'AI'), o.blood && '1ST', o === loud && 'LOUD', o === ghost && 'GHOST', o.key === kicker && 'KICKER', o.owl && 'OWL'].filter(Boolean);
       o.bdEl.textContent = o.badges.join(' ');
       STAGES.forEach(([k], n) => o.chEl.children[n].classList.toggle('on', o.chain.has(k)));
       dress(o, now < o.crownUntil ? 'crown' : now < o.popUntil ? 'shades' : idle > 60000 ? 'sleep' : live && o.kind === 'scan' ? 'hat' : live && o.kind === 'auth' ? 'sweat' : '');
     });
-    rivalry(list); renderCard(focus && ops.get(focus)); saver(ready && now - lastLive > 60000);
+    for (const o of list) if (o.stuck && ready && once('stuck|' + o.key, STUCK_MS)) { // a nudge for the coach, never shown in projector mode
+      ed(`psst: ${o.handle} has hammered ${o.box} for ${Math.round((now - o.progAt) / 60000)} min with nothing new. hint time?`, true); note(o, now, 'looks stuck');
+    }
+    const hm = stats.hm = [0, 0, 0, 0]; // flags and landed exploits: hand-driven divers, then AI-driven ones
+    for (const o of list) { const m = o.ai ? 2 : 0; hm[m] += o.solves; hm[m + 1] += o.landed; }
+    $('#hm').textContent = `HUMANS ${hm[0]} flags \u00b7 ${hm[1]} landed   vs   MACHINES ${hm[2]} flags \u00b7 ${hm[3]} landed`;
+    rivalry(list); if (focusBox) renderBox(focusBox, now); else renderCard(focus && ops.get(focus)); saver(ready && now - lastLive > 60000);
     $('#hot').textContent = spoiler || !cfg.hotPaths || !hot.size ? '' : 'HOT PATHS  ' + [...hot].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p.slice(0, 24)} x${Math.round(n)}`).join('  |  ');
     if (dirty) { dirty = false; $('#roster').replaceChildren(...list.slice(0, room).map((o) => o.card)); }
     $('#sOps').textContent = active; $('#sRate').textContent = stats.times.length;
@@ -735,7 +812,7 @@
 
   // ================= console =================
   const CMDS = {
-    help: () => 'settings | podium | focus <name> | all | who | sound | fx high/low/off | flare [text] | rain | bang | clear',
+    help: () => 'ed <question> | settings | podium | reel | export [csv] | focus <name> | all | who | sound | fx high/low/off | flare | rain | bang | clear',
     sound: () => (snd.toggle() ? 'sound on! beep boop~' : 'sound off. shhh.'),
     who: () => [...ops.values()].sort((a, b) => b.heat - a.heat).slice(0, 5).map((o) => `${o.handle}:${Math.round(o.heat)}`).join('  ') || 'nobody yet!',
     all: () => (setFocus(null), null),
@@ -743,7 +820,7 @@
     flare: (a) => (fireFlare(a || 'TRACE SPIKE'), 'bzzzt!'),
     rain: () => { cfg.rain = !cfg.rain; saveCfg(); rain.sync(); fire('cfg', 'rain'); return cfg.rain ? 'rain on~' : 'rain off. boo.'; },
     bang: () => (rain.surge(C.tomato, 2500), 'Bang.'),
-    clear: () => (feed.replaceChildren(), 'wiped the wire.'),
+    clear: () => (feed.replaceChildren(), hist.length = 0, lastLn = null, 'wiped the wire.'),
   };
   $('#cmd').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
@@ -754,15 +831,15 @@
   });
 
   // everything the effects layer (fx.js) is allowed to touch
-  window.BW = { on, fire, cfg, saveCfg, DEFAULTS, CALM_OFF, C, KIND, GLYPHS, $, el, rnd, pick, clamp, ops, allBoxes, rain, wire, snd, ed, fireFlare, stamp, once, hhmmss, stats, CMDS,
-    state: () => ({ focus, ready, spoiler }) };
+  window.BW = { on, fire, cfg, saveCfg, DEFAULTS, CALM_OFF, C, KIND, GLYPHS, $, el, rnd, pick, clamp, ops, allBoxes, rain, wire, snd, ed, fireFlare, stamp, once, hhmmss, stats, CMDS, setFocus, STUCK_MS,
+    state: () => ({ focus, ready, spoiler, kicker, rules: STAGES === RULE_STAGES }) };
 
   // ================= link =================
   const es = new EventSource('/events');
   const setLink = (ok, msg) => { const n = $('#link'); n.textContent = ok ? 'LINK UP' : 'LINK LOST'; n.title = msg || ''; n.classList.toggle('bad', !ok); if (!ok && msg) ed('link trouble: ' + msg, true); };
   es.addEventListener('hello', (e) => {
-    const h = JSON.parse(e.data); names = h.names || {}; fire('hello', h); spoiler = !!h.spoilerSafe; if (h.rules && !ops.size) STAGES = RULE_STAGES; settleAt = performance.now() + 4000;
-    const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source === 'replay' ? 'REPLAY' : h.source.toUpperCase() + ' LIVE' + (h.spoilerSafe ? ' · SPOILER-SAFE' : ''); s.classList.toggle('live', h.source !== 'mock' && h.source !== 'replay');
+    const h = JSON.parse(e.data); names = h.names || {}; fire('hello', h); spoiler = !!h.spoilerSafe || cfg.projector; if (h.rules && !ops.size) STAGES = RULE_STAGES; settleAt = performance.now() + 4000;
+    const s = $('#src'); s.textContent = h.source === 'mock' ? 'SIMULATION' : h.source === 'replay' ? 'REPLAY' : h.source.toUpperCase() + ' LIVE'; if (spoiler) s.textContent += ' · PROJECTOR'; s.classList.toggle('live', h.source !== 'mock' && h.source !== 'replay');
     setLink(h.status.ok, h.status.msg);
     ready = false; // backlog arrives first: count it, do not animate it. 'synced' marks its end
     if (h.status.ok) ed(h.source === 'mock' ? 'simulation mode! fake divers, real vibes.' : 'jacked into the SIEM. Ed is watching~', true);
@@ -771,6 +848,7 @@
   es.addEventListener('ev', (e) => onEvent(JSON.parse(e.data), ready));
   es.addEventListener('rule', (e) => { const r = JSON.parse(e.data); onRule(r, ready && !r.old); });
   es.addEventListener('solve', (e) => { const s = JSON.parse(e.data); onSolve(s, ready && !s.old); });
+  es.addEventListener('health', (e) => fire('health', JSON.parse(e.data)));
   es.addEventListener('status', (e) => { const s = JSON.parse(e.data); setLink(s.ok, s.msg); });
   es.onerror = () => setLink(false, 'adapter unreachable, retrying');
 })();

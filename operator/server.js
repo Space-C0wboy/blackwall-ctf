@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createPipeline, playerOf } from './lib/normalize.js';
 import { startMock } from './lib/mock.js';
@@ -66,9 +67,11 @@ if (LIVE && REC_PATH && fs.existsSync(REC_PATH)) {
   console.log(`[state] restored ${n} events from ${REC_NAME}`);
 }
 const rec = REC_PATH ? fs.createWriteStream(REC_PATH, { flags: 'a' }) : null;
+const H = { evAt: 0, lag: null, pollAt: 0, rulesAt: 0, rulesErr: '', bytes: REC_PATH && fs.existsSync(REC_PATH) ? fs.statSync(REC_PATH).size : 0 };
 function emit(type, d) { // 'ev' (access event) | 'solve' (flag captured) | 'rule' (correlation rule hit)
   if (!keep(type, d)) return;
-  rec?.write(JSON.stringify({ t: type, at: Date.now(), d }) + '\n');
+  if (type === 'ev') { H.evAt = Date.now(); H.lag = H.evAt - d.ts; }
+  if (rec) { const line = JSON.stringify({ t: type, at: Date.now(), d }) + '\n'; H.bytes += Buffer.byteLength(line); rec.write(line); }
   for (const c of clients) send(c, type, d);
 }
 function push(raw) {
@@ -143,7 +146,7 @@ async function ngsiem() {
       fresh.sort((a, b) => Number(a['@timestamp']) - Number(b['@timestamp']));
       for (const e of fresh) { seen.add(e['@id']); push(e); }
       if (seen.size > 20000) { let n = 10000; for (const k of seen) { seen.delete(k); if (!--n) break; } }
-      status(true, 'NG-SIEM link up');
+      status(true, 'NG-SIEM link up'); H.pollAt = Date.now();
     } catch (e) { status(false, e.message); }
     await sleep(pollMs);
   }
@@ -178,8 +181,8 @@ async function rules() {
       if (dets.size > 5000) dets.clear();
       if (done.size > 20000) done.clear();
       if (!primed) console.log(`[rules] ok: watching "${prefix}*" correlation rules (${done.size} hits in the window)`);
-      primed = true;
-    } catch (e) { console.error(`[rules] ERROR: ${e.message}`); }
+      primed = true; H.rulesAt = Date.now(); H.rulesErr = '';
+    } catch (e) { H.rulesErr = e.message.slice(0, 120); console.error(`[rules] ERROR: ${e.message}`); }
     await sleep(Number(env.RULES_POLL_MS || 20000));
   }
 }
@@ -263,16 +266,32 @@ async function ctfd() {
 }
 
 // ---- http -----------------------------------------------------------------------------------
-const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+// Optional shared password (HTTP Basic, any user name). The browser asks once and reuses it for the event stream.
+// shortcut: no lockout on wrong guesses and the password crosses the network in the clear, so put TLS in front
+// (a tunnel or reverse proxy) before exposing this beyond a trusted LAN.
+const sha = (s) => crypto.createHash('sha256').update(s).digest();
+const PASS = env.DASH_PASSWORD ? sha(env.DASH_PASSWORD) : null;
+function authed(req) {
+  if (!PASS) return true;
+  const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return false;
+  const cred = Buffer.from(m[1], 'base64').toString();
+  return crypto.timingSafeEqual(sha(cred.slice(cred.indexOf(':') + 1)), PASS);
+}
+if (!PASS && !/^(127\.|localhost$|::1$)/.test(HOST)) console.warn(`WARNING: listening on ${HOST} with no DASH_PASSWORD: anyone who can reach this port sees player IPs and requests.`);
+const health = () => ({ source: SOURCE, evAge: H.evAt ? Date.now() - H.evAt : null, lag: H.lag, pollAge: H.pollAt ? Date.now() - H.pollAt : null,
+  rules: RULES_ON, rulesAge: H.rulesAt ? Date.now() - H.rulesAt : null, rulesErr: H.rulesErr, journal: REC_PATH ? H.bytes : null, kept: backlog.length, screens: clients.size });
 http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
+  if (!authed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Blackwall Operator", charset="UTF-8"' }).end('password required'); return; }
   if (p === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, rules: RULES_ON, names: loadNames(), status: lastStatus });
     for (const ev of backlog) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
     for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
-    send(res, 'synced', {});
+    send(res, 'synced', {}); send(res, 'health', health());
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
@@ -282,7 +301,7 @@ http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': `${f[1]}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   fs.createReadStream(path.join(dir, 'public', f[0])).pipe(res);
 }).listen(PORT, HOST, () => console.log(`Blackwall Operator [${SOURCE}] -> http://${HOST}:${PORT}`));
-setInterval(() => { for (const c of clients) c.write(': hb\n\n'); }, 20000);
+setInterval(() => { const h = health(); for (const c of clients) send(c, 'health', h); }, 5000); // doubles as the keep-alive
 
 if (SOURCE === 'ngsiem') { ngsiem(); if (RULES_ON && hasFalcon()) rules(); }
 else if (SOURCE === 'tail') tail();

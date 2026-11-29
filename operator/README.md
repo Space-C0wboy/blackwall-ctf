@@ -24,7 +24,7 @@ fall back to system monospace offline.
   answer; a hint, not proof).
 - **Flares**: the Bazaar's datamosh flare fires on `BOX POPPED` (origin 5xx) and `BOX DOWN`
   (origin flips from answering to 0/502/503/504). The matrix rain changes colour and speed too.
-- **Console** (bottom left): `help`, `focus <name>`, `all`, `who`, `sound`, `flare [text]`, `rain`, `bang`, `clear`.
+- **Console** (bottom left): `help`, `ed <question>`, `export`, `reel`, `podium`, `settings`, `focus <name>`, `all`, `who`, `sound`, `flare [text]`, `rain`, `bang`, `clear`.
 - **Sound**: chiptune blips per packet, a klaxon on box down, a jingle on a flag. Off by default;
   click `SOUND OFF` in the header (browsers need that click before they allow audio).
 - **Flags**: with `CTFD_URL` + `CTFD_TOKEN` set, solves show as `FLAG CAPTURED` stamps and the first
@@ -47,6 +47,43 @@ fall back to system monospace offline.
   the same box within 10 seconds.
 - **Hot paths** under the feed (hidden in spoiler-safe mode), an idle screensaver where Ed doodles
   after a quiet minute, and a cheat code.
+
+## Operator tools
+
+- **Login**: set `DASH_PASSWORD` in `.env` and the browser asks for it once (any user name). It is
+  plain HTTP Basic auth with no lockout, so it keeps the room out, not a determined attacker: put
+  TLS in front (a tunnel or reverse proxy) before exposing the port beyond a network you trust.
+  The server warns at start if it listens on a non-loopback address with no password.
+- **Health strip** (footer, right): time since the last event, since the last NG-SIEM poll, the
+  ingest lag, whether the rule poll is working, journal size, events kept, and how many screens
+  are connected. It turns red when the server goes silent, the poll is over 30 seconds old or the
+  rule poll is failing. A quiet room keeps polling; a stalled feed does not.
+- **Projector mode** (settings screen): masks queries, deeper path segments, trick names and rule
+  names in this browser only, and hides stuck hints and hot paths. Your own screen can stay
+  unmasked. Toggling it reloads the page. `SPOILER_SAFE=1` still forces it for every screen.
+- **Feed filter**: type in the box above the feed. Every word must match, across diver, id, IP,
+  method, path, query, status, verdict, trick, tool, AI tool, box and host (`corgi 404`,
+  `nosqli hub`). It searches the last few thousand events, not only the lines on screen.
+- **Event detail**: click a feed line (or Tab to it and press Enter).
+- **Box card**: click a box for its status, request rate, tricks tried and landed, and the
+  divers attacking it, ranked.
+- **Session timeline**: the player card has a one-line strip of the diver's whole session
+  (activity per slice, with a letter where something happened: flag, `R` rule, `X` exploit
+  landed, `P` 5xx, `D` box down, `A` AI spotted) and the milestones under it.
+- **Stuck hints**: a diver with 40 or more requests and nothing new for 20 minutes (no new stage,
+  box, trick, flag, rule or first landed exploit) gets a `STUCK` badge and Ed nudges you once.
+  Never shown in projector mode.
+- **Human vs machine** (footer, left): flags and landed exploits for hand-driven divers against
+  divers with any AI label.
+- **`export`** / **`export csv`**: downloads a Markdown debrief (totals, ranking, one section per
+  diver with their timeline) or a CSV with one row per diver.
+- **`podium`**: the top three, plus awards (first blood, loudest, ghost, most AI-assisted,
+  sharpshooter, night owl, kicker) and the human vs machine tally.
+- **`reel`**: plays the ten biggest moments of the event in order (flags, box downs, pops, landed
+  exploits, rule hits, AI sightings). It reads restored history too, so it survives a restart.
+- **`ed <question>`**: `ed who is winning`, `ed who is stuck`, `ed who uses ai`, `ed flags`,
+  `ed boxes`, `ed who is loud`, `ed who is quiet`, or `ed <diver name>`. Keyword matching over
+  the live state, not a language model.
 
 ## Settings and effects
 
@@ -167,5 +204,7 @@ And to see what is really hitting the CTF, so the list above can be tuned:
 - POST bodies are not in the access log, so body-only exploits show as plain requests.
 - The CTFd solve feed is written against the documented API and exercised only through the mock;
   it has not been run against the live CTFd.
-- No auth on the dashboard itself. Keep `HOST=127.0.0.1`, or put it behind something before
-  exposing it. Use `SPOILER_SAFE=1` on a projector.
+- The dashboard has no login unless `DASH_PASSWORD` is set. Keep `HOST=127.0.0.1`, or set the
+  password and put TLS in front before exposing it. Use projector mode on a shared screen.
+- Projector mode still shows the first two path segments, scanner names and the kill chain
+  letters, the same as `SPOILER_SAFE`.

@@ -59,6 +59,7 @@
 
     <section class="win feed" style="--r:.3deg;--tab:var(--tomato)">
       <h2 class="win-t">THE WIRE <i>ライブ</i></h2>
+      <label class="flt"><span>filter</span><input id="flt" autocomplete="off" spellcheck="false" placeholder="diver, path, status, trick, ip ..." aria-label="filter the feed"><i id="fltN"></i></label>
       <div id="feed" class="feed-list"></div>
       <div class="win-foot" id="hot"></div>
     </section>
@@ -68,11 +69,13 @@
     <label class="prompt"><span>ed@blackwall:~$</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="help" aria-label="operator console"></label>
     <div id="acts" class="acts"></div>
     <canvas id="tl" class="tl" height="16" aria-label="event timeline"></canvas>
+    <div class="strip"><span id="hm"></span><span id="health"></span></div>
   </footer>
 </div>
 
 <canvas id="wire" aria-hidden="true"></canvas>
 <script src="/app.js"></script>
 <script src="/fx.js"></script>
+<script src="/extra.js"></script>
 </body>
 </html>

@@ -1,0 +1,132 @@
+/* BLACKWALL//OPERATOR operator tools: health strip, debrief export, highlight reel, and Ed answering
+   questions. Reads app.js state over window.BW. Wire-derived text only ever goes through textContent. */
+(() => {
+  'use strict';
+  const { on, cfg, C, $, el, ops, allBoxes, ed, hhmmss, stats, CMDS, snd, STUCK_MS } = window.BW;
+  const state = window.BW.state;
+  const ranked = () => [...ops.values()].sort((a, b) => b.heat - a.heat || b.last - a.last);
+  const ago = (ms) => (ms == null ? 'never' : ms < 90000 ? `${Math.round(ms / 1000)}s` : ms < 5400000 ? `${Math.round(ms / 60000)}m` : `${(ms / 3600000).toFixed(1)}h`);
+
+  // ================= health strip =================
+  // A stalled feed and a quiet room look the same on the wire; this line tells them apart.
+  let last = null, lastAt = 0;
+  on('health', (h) => { last = h; lastAt = Date.now(); });
+  function paintHealth() {
+    const n = $('#health');
+    n.hidden = !cfg.health;
+    if (!cfg.health) return;
+    if (!last) { n.textContent = 'HEALTH  waiting for the server...'; return; }
+    const stale = Date.now() - lastAt, parts = [];
+    let bad = stale > 15000;
+    if (bad) parts.push(`SERVER SILENT ${ago(stale)}`);
+    parts.push(`last event ${ago(last.evAge == null ? null : last.evAge + stale)} ago`);
+    if (last.source === 'ngsiem') {
+      const poll = last.pollAge == null ? null : last.pollAge + stale;
+      if (poll == null || poll > 30000) bad = true;
+      parts.push(`siem poll ${ago(poll)} ago`);
+      if (last.lag != null) parts.push(`ingest lag ${ago(Math.max(0, last.lag))}`);
+      if (last.rules) { if (last.rulesErr) bad = true; parts.push(last.rulesErr ? `RULES FAILING: ${last.rulesErr}` : `rules checked ${ago(last.rulesAge == null ? null : last.rulesAge + stale)} ago`); }
+    }
+    parts.push(last.journal == null ? 'journal OFF' : `journal ${(last.journal / 1048576).toFixed(1)} MB`, `${last.kept} events kept`, `${last.screens} screen${last.screens === 1 ? '' : 's'}`);
+    n.textContent = 'HEALTH  ' + parts.join(' · ');
+    n.classList.toggle('bad', bad);
+  }
+  setInterval(paintHealth, 1000);
+
+  // ================= debrief export =================
+  const list = (s) => [...s].join(', ');
+  const rowOf = (o, i) => ({
+    rank: i + 1, handle: o.handle, id: o.key, ip: o.ip || '', first_seen: new Date(o.first).toISOString(), last_seen: new Date(o.last).toISOString(),
+    heat: Math.round(o.heat), requests: o.req, scans: o.scan, exploit_attempts: o.xpl, exploits_landed: o.landed, pops: o.pop, flags: o.solves,
+    first_blood: o.blood ? 'yes' : 'no', driver: o.client || '', ai_tools: list(o.ais), tools: list(o.tools), boxes: list(o.boxes),
+    tricks: [...o.tagc].map(([t, n]) => `${t} x${n}`).join(', '), rules: [...o.rules].map(([t, n]) => `${t} x${n}`).join('; '), badges: o.badges.join(' '),
+  });
+  // spreadsheets run cells that start with = + - @ as formulas, and handles and paths come off the wire
+  const cell = (v) => { const s = String(v).replace(/"/g, '""'); return `"${/^[=+\-@\t\r]/.test(s) ? "'" + s : s}"`; };
+  const md = (v) => String(v).replace(/[|\\`*_<>\[\]]/g, '\\$&').replace(/\s+/g, ' ');
+  function save(name, text, type) {
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  CMDS.export = (arg) => {
+    const rows = ranked().map(rowOf);
+    if (!rows.length) return 'nothing to export yet!';
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    if (arg === 'csv') {
+      const keys = Object.keys(rows[0]);
+      save(`blackwall-debrief-${stamp}.csv`, [keys.join(','), ...rows.map((r) => keys.map((k) => cell(r[k])).join(','))].join('\r\n'), 'text/csv');
+      return `saved a CSV for ${rows.length} divers.`;
+    }
+    const hm = stats.hm || [0, 0, 0, 0], out = [`# Blackwall CTF debrief`, '', `Exported ${new Date().toString().slice(0, 24)}.${state().spoiler ? ' Projector mode was on, so techniques are masked.' : ''}`, '',
+      `- Divers: ${rows.length}`, `- Flags: ${stats.solve}`, `- Exploit attempts: ${stats.xpl}`, `- 5xx pops: ${stats.pop}`, `- Rule hits: ${stats.rule}`,
+      `- Hand-driven divers: ${hm[0]} flags, ${hm[1]} exploits landed`, `- AI-driven divers: ${hm[2]} flags, ${hm[3]} exploits landed`, '',
+      '| # | Diver | Heat | Flags | Landed | Requests | AI tools |', '|---|---|---|---|---|---|---|',
+      ...rows.map((r) => `| ${r.rank} | ${md(r.handle)} | ${r.heat} | ${r.flags} | ${r.exploits_landed} | ${r.requests} | ${md(r.ai_tools) || 'none seen'} |`), ''];
+    ranked().forEach((o, i) => {
+      const r = rows[i];
+      out.push(`## ${r.rank}. ${md(o.handle)}`, '',
+        ...[['Player id', r.id], ['IP', r.ip], ['Seen', `${r.first_seen} to ${r.last_seen}`], ['Driver', r.driver], ['AI tools', r.ai_tools], ['Scanners', r.tools], ['Boxes', r.boxes], ['Tricks', r.tricks], ['Rules fired', r.rules], ['Badges', r.badges]]
+          .filter(([, v]) => v).map(([k, v]) => `- ${k}: ${md(v)}`),
+        `- Counts: ${r.requests} requests, ${r.scans} scan, ${r.exploit_attempts} exploit attempts, ${r.exploits_landed} landed, ${r.pops} pops, ${r.flags} flags`, '',
+        ...(o.miles.length ? ['Timeline:', '', ...o.miles.map(([ts, , t]) => `- ${hhmmss(ts)} ${md(t)}`), ''] : []));
+    });
+    save(`blackwall-debrief-${stamp}.md`, out.join('\n'), 'text/markdown');
+    return `saved the debrief for ${rows.length} divers. "export csv" for a spreadsheet.`;
+  };
+
+  // ================= highlight reel =================
+  // app.js fires a "moment" for every milestone, live or restored from the journal. Keep the biggest.
+  const moments = [];
+  on('moment', (m) => { moments.push(m); if (moments.length > 600) { moments.sort((a, b) => b.score - a.score); moments.length = 300; } });
+  let reelEl = null, reelT = null;
+  const closeReel = () => { clearTimeout(reelT); if (reelEl) { reelEl.remove(); reelEl = null; } };
+  CMDS.reel = () => {
+    closeReel();
+    const top = [...moments].sort((a, b) => b.score - a.score).slice(0, 10).sort((a, b) => a.ts - b.ts);
+    if (!top.length) return 'no highlights yet. somebody do something cool!';
+    reelEl = el('div', 'podium reel'); reelEl.setAttribute('role', 'dialog'); reelEl.setAttribute('aria-label', 'Highlight reel');
+    const h = el('h1', 'glitch', 'HIGHLIGHT REEL'), slot = el('div', 'reel-slot'), foot = el('p', 'pod-foot');
+    h.dataset.text = 'HIGHLIGHT REEL';
+    reelEl.append(h, slot, foot); reelEl.addEventListener('click', closeReel); document.body.append(reelEl);
+    let i = 0;
+    (function next() {
+      if (!reelEl) return;
+      if (i >= top.length) { closeReel(); ed('and that was the night. gg everyone~', true); return; }
+      const m = top[i++], card = el('div', 'reel-card'), face = el('canvas'), who = el('b', '', m.o.handle);
+      face.width = face.height = 12; face.getContext('2d').drawImage(m.o.sprite, 0, 0);
+      card.style.setProperty('--c', m.color || C.cream); who.style.color = m.o.color;
+      card.append(el('i', '', hhmmss(m.ts)), face, who, el('span', '', m.title));
+      slot.replaceChildren(card);
+      foot.textContent = `${i} of ${top.length} · click or press Esc to stop`;
+      snd(m.score >= 70 ? 'solve' : 'landed');
+      reelT = setTimeout(next, 4200);
+    })();
+    return null;
+  };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReel(); });
+
+  // ================= Ed takes questions =================
+  // Keyword matching over live state, not a language model: "ed who is winning", "ed what is corgi doing".
+  const line = (o) => `${o.handle} (${Math.round(o.heat)} heat, ${o.solves} flag${o.solves === 1 ? '' : 's'})`;
+  CMDS.ed = (q) => {
+    const all = ranked();
+    if (!all.length) return 'nobody is on the wire yet. ask Ed later~';
+    const o = all.find((p) => q.includes(p.handle.toLowerCase())) || all.find((p) => q.split(/\s+/).some((w) => w.length >= 3 && p.handle.toLowerCase().startsWith(w)));
+    if (o) {
+      const idle = Date.now() - o.last;
+      return `${o.handle}: ${idle < 60000 ? `on ${o.box || 'the net'} right now` : `quiet for ${ago(idle)}`}. ${o.req} req, ${o.xpl} exploit tries, ${o.landed} landed, ${o.solves} flags.`
+        + (o.ais.size ? ` AI: ${list(o.ais)}.` : '') + (o.tools.size ? ` tools: ${list(o.tools)}.` : '') + (o.stuck ? ' looks STUCK.' : '');
+    }
+    if (/stuck|hint|struggl/.test(q)) { const s = all.filter((p) => p.stuck); return s.length ? `stuck for ${STUCK_MS / 60000}+ min: ${s.map((p) => `${p.handle} on ${p.box}`).join(', ')}.` : 'nobody looks stuck right now.'; }
+    if (/\bai\b|robot|bot|machine|agent|human/.test(q)) {
+      const a = all.filter((p) => p.ai), hm = stats.hm || [0, 0, 0, 0];
+      return (a.length ? `machines on the wire: ${a.map((p) => `${p.handle} (${list(p.ais)})`).join(', ')}. ` : 'no AI spotted yet. ') + `humans ${hm[0]} flags to the machines' ${hm[2]}.`;
+    }
+    if (/flag|solve|blood/.test(q)) { const f = all.filter((p) => p.solves).sort((a, b) => b.solves - a.solves); return f.length ? `flags so far, ${stats.solve}: ${f.slice(0, 5).map((p) => `${p.handle} ${p.solves}`).join(', ')}.` : 'no flags yet!'; }
+    if (/box|down|target|ice/.test(q)) return allBoxes().filter((b) => b.req).map((b) => `${b.tab} ${b.down ? 'DOWN' : Math.round(b.ice) + '% ICE'}, ${b.by.size} divers`).join(' | ') || 'no box has been touched yet.';
+    if (/loud|noisy|scan/.test(q)) { const l = [...all].sort((a, b) => b.scan - a.scan)[0]; return l.scan ? `${l.handle} is the loudest: ${l.scan} scanner requests${l.tools.size ? ' with ' + list(l.tools) : ''}.` : 'nobody is scanning. suspicious.'; }
+    if (/quiet|idle|away|sleep/.test(q)) { const z = all.filter((p) => Date.now() - p.last > 300000); return z.length ? `gone quiet: ${z.slice(0, 6).map((p) => `${p.handle} (${ago(Date.now() - p.last)})`).join(', ')}.` : 'everybody is awake!'; }
+    if (/win|lead|top|first|best|ahead|who/.test(q)) return `top of the board: ${all.slice(0, 3).map((p, i) => `${i + 1}. ${line(p)}`).join('  ')}`;
+    return 'ask Ed: who is winning | who is stuck | who uses ai | flags | boxes | who is loud | who is quiet | <diver name>';
+  };
+})();

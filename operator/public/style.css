@@ -277,6 +277,32 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .set-bar span { color: var(--dim); font-size: .78rem; margin-left: auto; }
 @media (max-width: 800px) { .set { grid-template-columns: 1fr; } }
 
+/* ---- operator tools (extra.js): filter, strip, box cards, awards, reel ---------------------------- */
+.flt { display: flex; gap: .5em; align-items: center; border-bottom: 1px dashed var(--line); padding: 0 0 .25rem; margin-bottom: .2rem; color: var(--tomato); font-size: .82rem; }
+.flt input { all: unset; flex: 1; min-width: 0; color: var(--green); caret-color: var(--green); }
+.flt input::placeholder { color: var(--dim); }
+.flt:focus-within { border-bottom-color: var(--green); }
+.flt i { font-style: normal; color: var(--amber); }
+.strip { grid-column: 1 / -1; display: flex; gap: 2rem; justify-content: space-between; font-size: .78rem; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.strip #hm { color: var(--cyan); letter-spacing: .06em; white-space: pre; }
+.strip #health { overflow: hidden; text-overflow: ellipsis; }
+.strip #health.bad { color: var(--red); font-weight: bold; }
+.strip [hidden] { display: none; }
+.box { cursor: pointer; } .box:focus-visible { outline: 2px dashed var(--c); outline-offset: 4px; }
+.card { max-height: 94%; overflow: auto; }
+.pod-aw { position: relative; display: flex; flex-wrap: wrap; gap: .6rem 1rem; justify-content: center; max-width: 80rem; margin-top: 1.2rem; }
+.pod-chip { display: grid; padding: .3rem .8rem; border: 1px solid var(--line); background: rgba(5,16,10,.85); text-align: center; min-width: 11rem; }
+.pod-chip i { font-style: normal; font-size: .72rem; letter-spacing: .2em; color: var(--amber); }
+.pod-chip b { font: 1.5rem/1.1 var(--pix); } .pod-chip span { font-size: .76rem; color: var(--txt); overflow-wrap: anywhere; }
+.pod-hm { position: relative; color: var(--cyan); letter-spacing: .08em; margin: .9rem 0 0; white-space: pre-wrap; text-align: center; }
+.reel { grid-template-rows: auto 1fr auto; }
+.reel-slot { position: relative; display: grid; place-items: center; }
+.reel-card { display: grid; justify-items: center; gap: .5rem; padding: 2rem 3rem; border: 2px solid var(--c); background: rgba(5,16,10,.92); box-shadow: 10px 10px 0 rgba(255,255,255,.08), 0 0 40px var(--c); max-width: 70vw; text-align: center; animation: popIn .3s steps(5) both; }
+.reel-card i { font-style: normal; color: var(--dim); letter-spacing: .2em; }
+.reel-card canvas { width: 11rem; image-rendering: pixelated; animation: bob .5s steps(2) infinite; }
+.reel-card b { font: 3rem/1 var(--pix); }
+.reel-card span { font: 2rem/1.1 var(--pix); color: var(--c); overflow-wrap: anywhere; }
+
 @media (max-width: 1100px) {
   html, body { overflow: auto; }
   .shell { height: auto; } .top, main, .bottom { grid-template-columns: 1fr; }

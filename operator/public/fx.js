@@ -190,7 +190,24 @@
       col.append(spriteCopy(o), nm, el('span', '', `${Math.round(o.heat)} heat | ${o.solves} flag | ${o.xpl} xpl`), el('i', '', o.badges.join(' ')), el('div', 'pod-block', String(i + 1)));
       row.append(col);
     }
-    podEl.append(cv, h, row, el('p', 'pod-foot', 'click or press Esc to close'));
+    // closing-ceremony awards, all from numbers the dashboard already keeps
+    const all = [...ops.values()], best = (f, ok = (o) => f(o) > 0) => all.filter(ok).sort((a, b) => f(b) - f(a))[0];
+    const aw = el('div', 'pod-aw'), hm = stats.hm || [0, 0, 0, 0];
+    for (const [title, o, why] of [
+      ['FIRST BLOOD', all.find((p) => p.blood), (p) => 'first through a flag'],
+      ['LOUDEST', best((p) => p.scan), (p) => `${p.scan} scanner requests`],
+      ['GHOST', best((p) => p.solves / (p.req + 1), (p) => p.solves > 0), (p) => `${p.solves} flag${p.solves === 1 ? '' : 's'} in only ${p.req} requests`],
+      ['MOST AI-ASSISTED', best((p) => p.ais.size * 1e6 + p.req, (p) => !!p.ai), (p) => [...p.ais].join(', ')],
+      ['SHARPSHOOTER', best((p) => p.landed), (p) => `${p.landed} exploits landed`],
+      ['NIGHT OWL', best((p) => p.req, (p) => !!p.owl), (p) => 'diving before 5am'],
+      ['KICKER', ops.get(B.state().kicker), (p) => 'first to break a box'],
+    ]) {
+      if (!o) continue;
+      const chip = el('div', 'pod-chip'), nm = el('b', '', o.handle);
+      nm.style.color = o.color; chip.append(el('i', '', title), nm, el('span', '', why(o))); aw.append(chip);
+    }
+    const tally = el('p', 'pod-hm', `HUMANS ${hm[0]} flags · ${hm[1]} landed   vs   MACHINES ${hm[2]} flags · ${hm[3]} landed`);
+    podEl.append(cv, h, row, aw, tally, el('p', 'pod-foot', 'click or press Esc to close'));
     podEl.addEventListener('click', closePodium);
     document.body.append(podEl);
     const x = cv.getContext('2d'), tints = [C.green, C.cyan, C.magenta, C.amber, C.tomato, C.cream];
@@ -226,6 +243,9 @@
       ['hotPaths', 'Hot paths', 'the most-hit paths under the feed'],
       ['saver', 'Screensaver', 'Ed doodles after a quiet minute'],
       ['timeline', 'Timeline', 'the history strip along the bottom'],
+      ['health', 'Health strip', 'feed, SIEM poll, rules and journal status in the footer'],
+      ['stuck', 'Stuck hints', 'STUCK badge and a nudge from Ed after 20 min with no progress'],
+      ['projector', 'Projector mode', 'hide queries, tricks and rule names for the room (reloads the page)'],
     ]],
     ['EFFECTS', [
       ['boxDamage', 'Box damage', 'boxes crack, rot and spark as ICE drops'],
@@ -249,6 +269,7 @@
     cfg[k] = v; saveCfg();
     if (k === 'rain') rain.sync();
     if (checks[k]) checks[k].checked = v;
+    if (k === 'projector') location.reload(); // masking happens at intake, so history is re-read from the server
   }
   for (const [group, items] of ITEMS) {
     const fs = el('fieldset', 'set-g');
@@ -266,6 +287,7 @@
   on('cfg', (k) => { if (checks[k]) checks[k].checked = cfg[k]; }); // keep in step with the header button and console
   function preset(name) { // high = everything, low = calm for projectors, off = nothing but the data
     for (const k of Object.keys(DEFAULTS)) {
+      if (k === 'projector') continue; // a mode, not an effect: presets leave it alone
       if (k === 'sound') { if (name !== 'low') setCfg(k, name === 'high'); continue; }
       setCfg(k, name === 'high' ? true : name === 'off' ? false : !CALM_OFF.includes(k));
     }
