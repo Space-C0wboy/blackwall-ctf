@@ -321,6 +321,29 @@ async function ctfd() {
   }
 }
 
+// ---- stock ticker (footer eye candy) ------------------------------------------------------------
+// Real quotes for the footer ticker, one small request per symbol every 5 minutes. Only the symbols
+// leave this machine. shortcut: Yahoo's chart endpoint is unofficial and unkeyed; if it goes away the
+// ticker just shows the fictional corps. TICKER_SYMBOLS= (empty) makes no outside calls at all.
+const TICKERS = (env.TICKER_SYMBOLS ?? 'CRWD,PANW,FTNT,ZS,NET,OKTA,S,CHKP,GEN,RPD,TENB,QLYS,VRNS,AKAM,RBRK')
+  .split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z][A-Z.-]{0,6}$/.test(x)).slice(0, 30);
+let quotes = [];
+async function refreshQuotes() {
+  const out = [];
+  for (const sym of TICKERS) {
+    try {
+      const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?interval=1d&range=1d`, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+      const m = (await r.json()).chart.result[0].meta, p = Number(m.regularMarketPrice), prev = Number(m.chartPreviousClose ?? m.previousClose);
+      const c = Number(m.regularMarketChangePercent ?? ((p - prev) / prev) * 100);
+      if (Number.isFinite(p)) out.push({ s: sym, p, c: Number.isFinite(c) ? c : 0 });
+    } catch { /* one symbol failing must not blank the rest */ }
+  }
+  if (!out.length) return;
+  quotes = out;
+  for (const c of clients) send(c, 'ticker', quotes);
+}
+if (TICKERS.length) { refreshQuotes(); setInterval(refreshQuotes, 300000); }
+
 // ---- http -----------------------------------------------------------------------------------
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 // Optional shared password (HTTP Basic, any user name). The browser asks once and reuses it for the event stream.
@@ -347,7 +370,7 @@ http.createServer((req, res) => {
     for (const ev of backlog) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
     for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
-    send(res, 'synced', {}); send(res, 'health', health());
+    send(res, 'synced', {}); send(res, 'health', health()); if (quotes.length) send(res, 'ticker', quotes);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;

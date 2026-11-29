@@ -81,6 +81,13 @@ fall back to system monospace offline.
   sharpshooter, night owl, kicker) and the human vs machine tally.
 - **`reel`**: plays the ten biggest moments of the event in order (flags, box downs, pops, landed
   exploits, rule hits, AI sightings). It reads restored history too, so it survives a restart.
+- **Stock ticker** (bottom edge): real quotes for 15 security companies (`TICKER_SYMBOLS`), with ten
+  fictional Night City megacorps mixed in and shown in orange. The real ones come from Yahoo
+  Finance's unkeyed chart endpoint, delayed, refreshed every 5 minutes; only the symbols leave the
+  machine, and an empty `TICKER_SYMBOLS` makes no outside calls. The fictional ones are a random
+  walk the CTF pushes around: NetWatch (`NWAT`) sinks on landed exploits and pops and recovers on
+  rule hits, Trauma Team (`TRMA`) rallies when a box goes down, Arasaka (`ARSK`) drops on every
+  flag. Hover to pause. Not financial information.
 - **`ed <question>`**: `ed who is winning`, `ed who is stuck`, `ed who uses ai`, `ed flags`,
   `ed boxes`, `ed who is loud`, `ed who is quiet`, or `ed <diver name>`. Keyword matching over
   the live state, not a language model.

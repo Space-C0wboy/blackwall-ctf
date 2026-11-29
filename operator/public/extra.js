@@ -33,6 +33,56 @@
   }
   setInterval(paintHealth, 1000);
 
+  // ================= stock ticker =================
+  // Real security stocks from the server, with Night City megacorps mixed in. The fictional ones are a
+  // random walk that the CTF pushes around: NetWatch sinks when exploits land, Trauma Team rallies when
+  // a box goes down, Arasaka takes a hit on every flag.
+  const CORPS = [['ARSK', 412.5], ['MLTC', 188.2], ['KANG', 96.4], ['NWAT', 61.7], ['BIOT', 143.9], ['TRMA', 77.3], ['ZETA', 34.8], ['PCHM', 120.1], ['KIRO', 58.6], ['NCRP', 205.0]]
+    .map(([s, p]) => ({ s, p, open: p, fake: true }));
+  const corp = (s) => CORPS.find((c) => c.s === s), bump = (s, pct) => { const c = corp(s); c.p = Math.max(1, c.p * (1 + pct / 100)); };
+  let real = [], cells = new Map();
+  function buildTicker() {
+    const all = [], fake = [...CORPS];
+    real.forEach((q, i) => { all.push(q); if (i % 3 === 2 && fake.length) all.push(fake.shift()); }); // a corp after every third real one
+    all.push(...fake);
+    cells = new Map();
+    const run = $('#tickRun'), half = () => all.map((q) => {
+      const n = el('span', 'tk' + (q.fake ? ' tk-f' : '')), p = el('b'), c = el('i');
+      n.append(el('span', '', q.s), p, c);
+      cells.set(q.s, [...(cells.get(q.s) || []), [p, c]]);
+      return n;
+    });
+    run.replaceChildren(...half(), ...half()); // two copies, so the loop has no seam
+    run.style.animationDuration = `${all.length * 3.2}s`;
+    paintTicker();
+  }
+  function paintTicker() {
+    for (const q of [...real, ...CORPS]) {
+      const chg = q.fake ? (q.p / q.open - 1) * 100 : q.c;
+      for (const [p, c] of cells.get(q.s) || []) {
+        p.textContent = q.p.toFixed(2);
+        c.textContent = `${chg >= 0 ? '▲' : '▼'}${Math.abs(chg).toFixed(2)}%`;
+        c.className = chg >= 0 ? 'up' : 'dn';
+      }
+    }
+  }
+  on('ticker', (q) => { const same = q.length === real.length && q.every((x, i) => x.s === real[i].s); real = q; if (same) paintTicker(); else buildTicker(); });
+  on('live', ({ ev, landed }) => {
+    if (landed) bump('NWAT', -0.4);
+    if (ev.kind === 'pop') bump('NWAT', -0.9);
+    if (ev.kind === 'scan') bump('MLTC', 0.02);
+    if (ev.flip === 'down') bump('TRMA', 1.5);
+  });
+  on('solve', () => bump('ARSK', -1.2));
+  on('rule', () => bump('NWAT', 0.8));
+  setInterval(() => {
+    $('#tick').hidden = !cfg.ticker;
+    if (!cfg.ticker) return;
+    for (const c of CORPS) c.p = Math.max(1, c.p * (1 + (Math.random() - 0.5) * 0.004 + (c.open - c.p) / c.open * 0.002)); // drifts, gently pulled home
+    paintTicker();
+  }, 2500);
+  buildTicker();
+
   // ================= debrief export =================
   const list = (s) => [...s].join(', ');
   const rowOf = (o, i) => ({

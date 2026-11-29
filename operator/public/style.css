@@ -303,6 +303,17 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .reel-card b { font: 3rem/1 var(--pix); }
 .reel-card span { font: 2rem/1.1 var(--pix); color: var(--c); overflow-wrap: anywhere; }
 
+.tick { grid-column: 1 / -1; overflow: hidden; border-top: 1px solid var(--line); padding-top: .2rem; font-size: .84rem; white-space: nowrap; }
+.tick[hidden] { display: none; }
+.tick-run { display: inline-flex; gap: 2.2rem; padding-right: 2.2rem; animation: tickRun 80s linear infinite; will-change: transform; }
+.tick:hover .tick-run { animation-play-state: paused; }
+@keyframes tickRun { to { transform: translateX(-50%); } }
+.tk { display: inline-flex; gap: .5em; align-items: baseline; }
+.tk > span { color: var(--cream); letter-spacing: .1em; } .tk-f > span { color: var(--tomato); }
+.tk b { font-weight: normal; color: var(--txt); } .tk i { font-style: normal; }
+.tk .up { color: var(--green); } .tk .dn { color: var(--red); }
+@media (prefers-reduced-motion: reduce) { .tick-run { animation: none; } }
+
 @media (max-width: 1100px) {
   html, body { overflow: auto; }
   .shell { height: auto; } .top, main, .bottom { grid-template-columns: 1fr; }
