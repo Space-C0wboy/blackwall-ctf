@@ -278,7 +278,7 @@
     act1: { tab: 'ACT 1', name: 'BLACKWALL BAZAAR', c: C.green, x: '66%', y: '5%', r: '1.4deg', art: '  /\\/\\/\\/\\/\\/\\\n [ BAZAAR  $$ ]\n |_|_|__|_|_|_|' },
     act2: { tab: 'ACT 2', name: 'THE REBOOT', c: C.amber, x: '66%', y: '31%', r: '.8deg', art: "  .----------.\n  | > _      |\n  '---[##]---'" },
     act3: { tab: 'ACT 3', name: 'SEALED', c: '#a06bff', x: '35%', y: '54%', r: '-1.1deg', art: '   .-""""""-.\n  /   ????   \\\n  \\__SEALED__/' },
-    wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '4%', y: '76%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~' },
+    wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '4%', y: '28%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~' },
   };
   const ops = new Map(), seen = new Set(), cool = new Map();
   const stats = { scan: 0, xpl: 0, pop: 0, solve: 0, rule: 0, times: [] };
@@ -303,8 +303,8 @@
   }
   for (const [k, b] of Object.entries(BOXES)) mountBox(k, b);
   // Boxes the adapter names by service role ("svc:hub"). Capped: names come off the wire.
-  // Boxes sit on a loose 3 x 4 grid (columns 4/35/66%, rows about 25% apart) so none overlap at any window size.
-  const SLOTS = [['35%', '28%', '-.9deg', C.cyan], ['66%', '57%', '1.2deg', C.tomato], ['4%', '28%', '.7deg', '#7dffcf'], ['35%', '1%', '-1.3deg', '#ff7ab8']];
+  // Boxes sit on a loose 3 x 4 grid (columns 4/35/66%, rows about 25% apart) so none overlap at any window size. The bottom quarter is the desk: stamps, sticky notes, Ed's TV.
+  const SLOTS = [['35%', '28%', '-.9deg', C.cyan], ['66%', '57%', '1.2deg', C.tomato], ['35%', '1%', '-1.3deg', '#ff7ab8']];
   const dyn = new Map();
   function boxFor(key) {
     if (Object.hasOwn(BOXES, key)) return BOXES[key];
@@ -473,7 +473,7 @@
     n.style.cssText = `--c:${color};--r:${rnd(-4, 4).toFixed(1)}deg`;
     n.append(el('b', '', title), el('span', '', sub));
     box.prepend(n);
-    while (box.children.length > 4) box.lastChild.remove();
+    while (box.children.length > 2) box.lastChild.remove();
     setTimeout(() => n.remove(), 5200);
   }
 
