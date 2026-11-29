@@ -35,7 +35,8 @@ const decode = (s) => {
   try { return decodeURIComponent(t); } catch { return t; }
 };
 
-export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '20/5', agentSteps = 10 } = {}) {
+export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '20/5', agentSteps = 10, ignoreUa = '' } = {}) {
+  const skip = ignoreUa ? new RegExp(ignoreUa, 'i') : null; // the CTF's own bots are scenery, not divers
   const steps = new Map();
   const [rateN, rateS] = scanRate.split('/').map(Number); // N 404s within S seconds = a fuzzer, whatever the UA says
   const misses = new Map();
@@ -55,6 +56,7 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
     const path = String(first(e, 'url.path') || (qAt < 0 ? original : original.slice(0, qAt)));
     let query = String(first(e, 'url.query') || (qAt < 0 ? '' : original.slice(qAt + 1)));
     const ua = String(first(e, 'user_agent.original', 'request_User-Agent') || '');
+    if (skip && skip.test(ua)) return null;
     const router = String(first(e, 'traefik.router', 'RouterName') || '');
     const service = String(first(e, 'traefik.service', 'ServiceName') || '');
     const origin = num(first(e, 'traefik.origin.status', 'OriginStatus'));

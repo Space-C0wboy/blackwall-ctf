@@ -33,6 +33,7 @@ test('python-httpx is a library, not a scanner; error-log lines are dropped', ()
   const p = createPipeline();
   assert.equal(p(raw({ 'request_User-Agent': 'python-httpx/0.27' })).tool, null);
   assert.equal(p({ level: 'error', msg: 'TLS handshake error', time: '2026-11-28T18:01:04Z' }), null);
+  assert.equal(createPipeline({ ignoreUa: 'OperatorDaemon|review-bot' })(raw({ 'request_User-Agent': 'OperatorDaemon/1.0 (HeadlessChrome)' })), null);
 });
 
 test('origin flip: up -> down -> up flags exactly the two transitions', () => {

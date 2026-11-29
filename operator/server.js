@@ -32,7 +32,8 @@ const clients = new Set();
 const backlog = [];
 let lastStatus = { ok: true, msg: 'starting' };
 const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE, scanRate: env.SCAN_RATE || '20/5', agentSteps: Number(env.AGENT_STEPS ?? 10) });
+const IGNORE_UA = env.IGNORE_UA ?? 'OperatorDaemon|review-bot';
+const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE, scanRate: env.SCAN_RATE || '20/5', agentSteps: Number(env.AGENT_STEPS ?? 10), ignoreUa: IGNORE_UA });
 const solves = [], ruleHits = [];
 const RULES_ON = SOURCE === 'ngsiem' && !/^(0|false|no)$/i.test(env.RULES || '');
 // Recordings hold player IPs and request paths: keep them out of git (*.rec.jsonl is ignored).
@@ -59,7 +60,7 @@ if (LIVE && REC_PATH && fs.existsSync(REC_PATH)) {
   for (const l of fs.readFileSync(REC_PATH, 'utf8').split('\n')) {
     try {
       const r = JSON.parse(l);
-      if (!LOGS[r.t] || !r.d || !keep(r.t, r.d)) continue;
+      if (!LOGS[r.t] || !r.d || (IGNORE_UA && r.d.ua && new RegExp(IGNORE_UA, 'i').test(r.d.ua)) || !keep(r.t, r.d)) continue;
       n++;
       if (r.t === 'ev' && r.d.player) ingest.learn(r.d.ip, r.d.player);
     } catch { /* blank or torn last line after a crash */ }
