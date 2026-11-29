@@ -72,3 +72,15 @@ test('rate-based scanner: 20 404s inside 5s is a fuzzer even with a browser UA; 
   assert.deepEqual([f[18].tool, f[18].kind, f[19].tool, f[19].kind], [null, 'recon', 'fuzzer', 'scan']);
   assert.equal(Array.from({ length: 40 }, (_, i) => hit(slow, i, 1000)).some((e) => e.tool), false);
 });
+
+test('AI drivers: declared user agent is named; a script on an act/think cadence is "agent?"; bursts and browsers are not', () => {
+  const p = createPipeline();
+  const d = p(raw({ 'request_User-Agent': 'Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)' }));
+  assert.deepEqual([d.client, d.ai], ['ai', 'claude']);
+  const run = (ua, gapMs, n) => { const q = createPipeline(); return Array.from({ length: n }, (_, i) => q(raw({ StartUTC: new Date(1795975262000 + i * gapMs).toISOString(), 'request_User-Agent': ua }))); };
+  const loop = run('python-requests/2.32', 4000, 10);
+  assert.deepEqual([loop[8].ai, loop[9].ai, loop[9].client], [null, 'agent?', 'script']);
+  assert.equal(run('curl/8.9', 200, 60).some((e) => e.ai), false);
+  assert.equal(run('Mozilla/5.0 Chrome/130', 4000, 30).some((e) => e.ai), false);
+  assert.equal(run('curl/8.9', 120000, 30).some((e) => e.ai), false);
+});

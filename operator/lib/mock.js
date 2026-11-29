@@ -31,10 +31,11 @@ const SCENES = {
   graphql: (p) => p.act === 2 ? [[400, { m: 'POST', path: '/graphql', s: 200 }], [900, { path: '/graphql?query={__schema{types{name}}}', s: 200 }]] : SCENES.browse(p),
   crash: (p) => p.act === 1 ? [[600, { path: '/sysop/probe?host=127.0.0.1;id', s: 500 }]] : [[600, { path: '/search?q=%7B%7B7*7%7D%7D', s: 500 }]],
   boxdown: () => [[200, { path: '/', s: 502, os: 0 }], [400, { path: '/', s: 502, os: 0 }], [900, { path: '/hud', s: 502, os: 0 }], [7000, { path: '/', s: 200 }]],
+  agent: () => { const ua = R(['python-requests/2.32.3', 'curl/8.9.1', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)']); return Array.from({ length: 12 }, (_, i) => [N(2200, 5000), { path: R(['/api/runners?q=a', '/market', '/comms', '/api/runners?q[$ne]=' + i, '/hud']), s: R([200, 200, 404]), ua }]); },
   sealed: () => Array.from({ length: N(2, 5) }, () => [N(300, 900), { act: 3, path: R(['/', '/gate', '/handshake']), s: 403 }]),
 };
 const QUIET = ['browse', 'browse', 'platform', 'nosqli', 'idor', 'graphql', 'crash', 'sealed'];
-const LOUD = ['dirbust', 'sqlmap', 'nuclei', 'brute', 'dirbust', 'boxdown'];
+const LOUD = ['agent', 'dirbust', 'sqlmap', 'nuclei', 'brute', 'dirbust', 'boxdown'];
 
 export function startMock(push, solve) {
   const CHALS = ['Invite Gate', 'Roster Dump', 'Wire Fraud', 'Dead Drop', 'Cold Backup'], taken = new Set();

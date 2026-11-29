@@ -249,6 +249,8 @@
   })();
   const LINES = {
     join: ['new diver on the net: {op}! hi hi~', '{op} just jacked in. Ed sees you!'],
+    ai: ['{op} brought a robot friend! hello {x}~', 'Ed sees you, {x}. {op} is not typing that.', 'a machine is diving for {op}: {x}. beep boop!'],
+    bot: ['{op} types like a metronome. is that an agent?', 'act, think, act, think. {op}, are you a robot?', 'Ed smells a loop on {box}. {op} has help.'],
     scan: ['Gotcha! {op} is running {x}. LOUD.', '{x} fingerprints all over {box}. hello {op}~', '{op} brought {x}. subtle as a brick.'],
     exploit: ['ooh, {op} is trying {x} on {box}!', '{x} attempt logged. nice try, {op}~', 'Ed caught that: {x} from {op}.'],
     landed: ['uh oh. that {x} from {op} got a clean answer back!', '{op} may have landed {x} on {box}. flagging it!'],
@@ -319,7 +321,7 @@
     const main = el('div'), h1 = el('div', 'op-h'), nm = el('span', '', o.handle);
     nm.style.color = o.color;
     h1.append(nm, o.stEl = el('span', 'op-st'), o.bdEl = el('span', 'op-bd'));
-    const row = el('div', 'op-row'); o.chEl = el('span', 'op-chain'); o.chEl.title = STAGES === RULE_STAGES ? 'NG-SIEM rules fired: Gate brute force, Discovery scan, NoSQL injection, Vault IDOR, Backup exfil, Login brute force, Operator console, X = sysop RCE probe, + other, flag' : 'kill chain: recon, scan, auth, exploit, pop, solve';
+    const row = el('div', 'op-row'); o.chEl = el('span', 'op-chain'); o.chEl.title = STAGES === RULE_STAGES ? 'NG-SIEM rules fired: Gate brute force, Discovery scan, NoSQL injection, Vault IDOR, Backup exfil, Login brute force, Operator console, X = sysop RCE probe, AI agent, + other, flag' : 'kill chain: recon, scan, auth, exploit, pop, solve';
     for (const [, letter] of STAGES) o.chEl.append(el('i', '', letter));
     row.append(o.spEl = el('span', 'op-spark'), o.chEl);
     main.append(h1, o.subEl = el('div', 'op-sub'), row);
@@ -489,7 +491,7 @@
   // the real "Blackwall CTF" correlation rules, in attack order, lit only when that rule fires.
   let STAGES = [['recon', 'R'], ['scan', 'S'], ['auth', 'A'], ['exploit', 'X'], ['pop', 'P'], ['solve', '\u2605']];
   const RULE_STAGES = [['r:gate', 'G', /invite|gate/i], ['r:disc', 'D', /discovery|forced brows/i], ['r:nosql', 'N', /nosql/i], ['r:vault', 'V', /dead-drop|vault|idor/i],
-    ['r:backup', 'B', /backup|exfil/i], ['r:login', 'L', /login/i], ['r:console', 'O', /console/i], ['r:rce', 'X', /probe|rce|command/i], ['r:other', '+', /$^/], ['solve', '\u2605', /$^/]];
+    ['r:backup', 'B', /backup|exfil/i], ['r:login', 'L', /login/i], ['r:console', 'O', /console/i], ['r:rce', 'X', /probe|rce|command/i], ['r:ai', 'A', /\bai\b|agent/i], ['r:other', '+', /$^/], ['solve', '\u2605', /$^/]];
   function dress(o, mood) {
     if (!cfg.moods) mood = '';
     if (o.mood === mood) return;
@@ -518,7 +520,7 @@
     $('#cardBody').textContent = [
       `id      ${o.key}`, `ip      ${o.ip || '?'}`, `seen    ${hhmmss(o.first)} -> ${hhmmss(o.last)}`,
       `score   heat ${Math.round(o.heat)} | ${o.req} req | ${o.scan} scan | ${o.xpl} xpl | ${o.pop} pop | ${o.solves} flag`,
-      `badges  ${o.badges.join(' ') || 'none yet'}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
+      `badges  ${o.badges.join(' ') || 'none yet'}`, `driver  ${[o.client, o.ai].filter(Boolean).join(' / ') || 'unknown'}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
       `tricks  ${[...o.tagc].map(([t, n]) => `${t} x${n}`).join(', ') || 'none yet'}`,
       ...(STAGES === RULE_STAGES ? [`rules   ${[...o.rules].map(([t, n]) => `${t} x${n}`).join('; ') || 'none fired yet'}`] : []),
       '', '-- recent --', ...(o.log.length ? o.log.map(([ts, t, n]) => `${hhmmss(ts)}  ${t}${n > 1 ? ' x' + n : ''}`) : ['nothing notable. yet.']),
@@ -574,6 +576,7 @@
     const landed = ev.kind === 'exploit' && ev.status < 400;
     op.req++; op.last = Date.now(); op.kind = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
     op.boxes.add(box.tab); if (ev.tool) op.tools.add(ev.tool);
+    if (ev.client && (ev.client !== 'browser' || !op.client)) op.client = ev.client; if (ev.ai && (!op.ai || op.ai === 'agent?')) op.ai = ev.ai; // a declared name beats the guess
     for (const t of ev.tags) op.tagc.set(t, (op.tagc.get(t) || 0) + 1);
     op.chain.add(ev.kind === 'ok' ? 'recon' : ev.kind === 'down' ? 'pop' : ev.kind);
     if (new Date(ev.ts).getHours() < 5) op.owl = true;
@@ -604,6 +607,11 @@
     }
     if (op.fresh) { op.fresh = false; quip('join', v); fire('join', op); }
     if (ev.tool && once(`tool|${op.key}|${ev.tool}`, 25000)) { stamp(`${ev.tool} detected`, `${op.handle} -> ${box.tab}`, C.amber); quip('scan', v); snd('scan'); rain.surge(C.amber, 1500); }
+    if (ev.ai && once(`ai|${op.key}|${ev.ai}`, 600000)) {
+      const sure = ev.ai !== 'agent?';
+      stamp(sure ? `AI agent: ${ev.ai}` : 'agentic loop?', `${op.handle} -> ${box.tab}`, C.cyan, sure); note(op, ev.ts, sure ? `AI agent user agent: ${ev.ai}` : 'act/think cadence of an agent loop');
+      quip(sure ? 'ai' : 'bot', { ...v, x: ev.ai }, sure); snd('scan'); rain.surge(C.cyan, 2000);
+    }
     if (ev.kind === 'exploit' && once(`xpl|${op.key}|${v.x}|${landed}`, 8000)) {
       stamp(`${v.x} ${landed ? 'landed?' : 'attempt'}`, `${op.handle} -> ${box.tab} (${ev.status})`, landed ? C.magenta : C.cyan, landed);
       quip(landed ? 'landed' : 'exploit', v, landed); snd(landed ? 'landed' : 'exploit'); rain.surge(C.magenta, landed ? 2500 : 900);
@@ -675,11 +683,11 @@
       o.rankEl.textContent = i + 1;
       o.stEl.textContent = live ? STATUS[o.kind] : idle < 60000 ? 'IDLE' : 'ZZZ';
       o.stEl.className = 'op-st' + (live ? ' st-' + o.kind : '');
-      o.subEl.textContent = [o.ip, o.box, o.tool].filter(Boolean).join(' · ');
+      o.subEl.textContent = [o.ip, o.box, o.tool, o.ai].filter(Boolean).join(' · ');
       o.spEl.textContent = o.buckets.map((n) => SPARK[Math.ceil(n / max * 8)]).join('');
       o.nEl.textContent = Math.round(o.heat); o.nEl.append(el('small', '', `${o.req}r ${o.xpl}x ${o.pop}p`));
       o.card.className = 'op' + (live ? ' live' : '') + (idle > 60000 ? ' away' : '') + (focus === o.key ? ' focus' : '');
-      o.badges = [o.blood && '1ST', o === loud && 'LOUD', o === ghost && 'GHOST', o.key === kicker && 'KICKER', o.owl && 'OWL'].filter(Boolean);
+      o.badges = [o.ai && (o.ai === 'agent?' ? 'BOT?' : 'AI'), o.blood && '1ST', o === loud && 'LOUD', o === ghost && 'GHOST', o.key === kicker && 'KICKER', o.owl && 'OWL'].filter(Boolean);
       o.bdEl.textContent = o.badges.join(' ');
       STAGES.forEach(([k], n) => o.chEl.children[n].classList.toggle('on', o.chain.has(k)));
       dress(o, now < o.crownUntil ? 'crown' : now < o.popUntil ? 'shades' : idle > 60000 ? 'sleep' : live && o.kind === 'scan' ? 'hat' : live && o.kind === 'auth' ? 'sweat' : '');
@@ -688,7 +696,7 @@
     $('#hot').textContent = spoiler || !cfg.hotPaths || !hot.size ? '' : 'HOT PATHS  ' + [...hot].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p.slice(0, 24)} x${Math.round(n)}`).join('  |  ');
     if (dirty) { dirty = false; $('#roster').replaceChildren(...list.slice(0, room).map((o) => o.card)); }
     $('#sOps').textContent = active; $('#sRate').textContent = stats.times.length;
-    $('#sScan').textContent = stats.scan; $('#sXpl').textContent = stats.xpl; $('#sPop').textContent = stats.pop; $('#sFlag').textContent = stats.solve;
+    $('#sScan').textContent = stats.scan; $('#sXpl').textContent = stats.xpl; $('#sPop').textContent = stats.pop; $('#sFlag').textContent = stats.solve; $('#sAi').textContent = list.filter((o) => o.ai).length;
     const top = Math.max(1, ...allBoxes().map((b) => b.req));
     $('#acts').replaceChildren(...allBoxes().filter((b) => b.req).map((b) => {
       const d = el('div'); d.append(el('b', '', b.tab + ' '), el('span', 'bar', bar(b.req / top, 12)), ` ${b.req} req · `, el('em', '', `${b.xpl} xpl`), ' · ', el('u', '', `${b.pop} pop`));

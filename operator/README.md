@@ -103,6 +103,42 @@ Copy `players.example.json` to `players.json` (gitignored) and map player id (th
 the instance host) or client IP to a handle. Entries left blank keep their generated name. The
 file is re-read on every browser connect, so edit it and refresh the page.
 
+## AI and agent tracking
+
+Each event is labelled with who is driving, from the user agent: `browser`, `script` (curl,
+python-requests, Go, node and friends), `headless` (Playwright, Puppeteer, HeadlessChrome),
+`scanner`, or `ai`.
+
+- **Declared AI** (`AI` badge, "AI AGENT" stamp): the user agent names an AI product or agent
+  framework (Claude-User, ChatGPT-User, GPTBot, Perplexity, browser-use, langchain and so on).
+  This is a fact, but only for agents that announce themselves.
+- **Agentic loop guess** (`BOT?` badge, "AGENTIC LOOP?" stamp): a script or headless client that
+  keeps an act, think, act rhythm, meaning `AGENT_STEPS` (default 10) requests in a row each 2 to
+  60 seconds after the last. A person hand-typing curl at a steady pace trips it too, hence the
+  question mark.
+
+The header `ai` stat counts divers with either label, and the player card shows it on the
+`driver` line. An agent that spoofs a browser user agent and drives a real browser is invisible
+to both.
+
+To track it in NG-SIEM as well, save this as a correlation rule named `Blackwall CTF - AI agent
+user agent` (the dashboard picks up any rule with that prefix, and this one lights the `A` on the
+kill chain):
+
+```
+#Vendor="traefik" #event.dataset="traefik.access"
+| user_agent.original=/\b(claude|anthropic|chatgpt|gptbot|oai-searchbot|openai|perplexity|gemini|google-extended|mistralai|deepseek|grok|manus|devin|browser-use|langchain|llamaindex|crewai|autogpt|cursor|aider|copilot|pentestgpt|hexstrike|xbow)|headlesschrome|playwright|puppeteer|selenium/i
+| groupBy([url.domain, source.ip, user_agent.original], function=count(as=hits))
+```
+
+And to see what is really hitting the CTF, so the list above can be tuned:
+
+```
+#Vendor="traefik" #event.dataset="traefik.access"
+| groupBy([user_agent.original], function=[count(as=hits), count(source.ip, distinct=true, as=ips)])
+| sort(hits, limit=50)
+```
+
 ## Known limits
 
 - NG-SIEM mode is verified against the live tenant (2026-11-28). Expect a few seconds of ingest

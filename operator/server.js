@@ -31,7 +31,7 @@ const clients = new Set();
 const backlog = [];
 let lastStatus = { ok: true, msg: 'starting' };
 const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE, scanRate: env.SCAN_RATE || '20/5' });
+const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE, scanRate: env.SCAN_RATE || '20/5', agentSteps: Number(env.AGENT_STEPS ?? 10) });
 const solves = [], ruleHits = [];
 const RULES_ON = SOURCE === 'ngsiem' && !/^(0|false|no)$/i.test(env.RULES || '');
 // Recordings hold player IPs and request paths: keep them out of git (*.rec.jsonl is ignored).
