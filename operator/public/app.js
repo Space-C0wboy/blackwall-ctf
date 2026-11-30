@@ -220,6 +220,7 @@
       down: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 392 : 523, 0.2, 'square', 0.05, i * 0.2); },
       up: () => { tone(523, 0.1); tone(784, 0.2, 'square', 0.04, 0.1); },
       rival: () => tone(600, 0.12, 'triangle', 0.05, 0, 1200),
+      whistle: () => { tone(2350, 0.1, 'square', 0.04); tone(2350, 0.34, 'square', 0.04, 0.16, 2100); }, // the referee: somebody left the pitch
       solve: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.16, 'square', 0.05, i * 0.09)),
     };
     const play = (name, a) => { if (Object.hasOwn(FX, name)) FX[name](a); };
@@ -265,6 +266,8 @@
     down: ['{box} went dark! origin is not answering.', 'box down! box down! {box} needs a hug (and a restart).'],
     up: ['{box} is back online. phew~', 'origin answered again. {box} lives!'],
     solve: ['flag captured! {op} cracked {x}.', '{op} solved {x}. Ed is taking notes~'],
+    oob: ['TWEEEET! {op}, {box} is NOT in scope. yellow card!', 'hey hey hey. {op}. {box} is the club, not the CTF. {x}?? really??', 'out of bounds, {op}! the targets are on the RIGHT. Ed is telling Lamp.'],
+    tres: ['somebody from the internet is trying {x} on {box}. not one of ours. rude!', 'trespasser on {box}: {x}. Ed is writing down the plate number.', 'the internet is poking {box} again ({x}). shoo!'],
     rule: ['Gotcha! the SIEM caught {op}: {x}.', 'detection fired on {op}. {x}. case opened!', 'Ed saw that, {op}. rule hit: {x}.'],
     blood: ['FIRST BLOOD! {op} is first through {x}!', 'nobody had {x} until {op}. first blood!'],
     overtake: ['{op} just passed {rival}! drama!', 'move over {rival}, {op} is coming through~'],
@@ -323,17 +326,18 @@
   const ADJ = ['neon', 'glitch', 'turbo', 'static', 'pixel', 'chrome', 'laser', 'fuzzy', 'hyper', 'zero', 'mango', 'tofu', 'void', 'soda', 'mochi', 'rogue'];
   const ANI = ['tanuki', 'gecko', 'moth', 'corgi', 'axolotl', 'crow', 'ferret', 'mantis', 'otter', 'possum', 'koi', 'bat', 'lynx', 'newt', 'wasp', 'yak'];
   function getOp(ev) {
-    // Anonymous guests share a small pool of critters, so internet noise on the BBS and website cannot grow this map without bound.
-    const key = ev.player || (ev.guest ? `guest-${hash(String(ev.ip)) % 24}` : ev.ip);
+    const key = ev.player || ev.ip;
     let o = ops.get(key);
     if (o) return o;
-    if (ev.player && (o = ops.get(ev.ip))) { ops.delete(ev.ip); o.key = key; ops.set(key, o); return o; } // seen by ip first, now we know who it is
+    if (ev.player && (o = ops.get(ev.ip))) { ops.delete(ev.ip); o.key = key; o.named = true; ops.set(key, o); return o; } // seen by ip first, now we know who it is
+    // Internet noise must not grow this map without bound: past the cap, the quietest stranger makes room. Players are never dropped.
+    if (ops.size >= 150) { const old = [...ops.values()].filter((p) => !p.named && p.key !== focus).sort((a, b) => a.last - b.last)[0]; if (old) ops.delete(old.key); }
     const h = hash(key);
     let handle = names[key] || names[ev.ip] || `${ADJ[h % 16]}-${ANI[(h >>> 4) % 16]}`;
     if ([...ops.values()].some((p) => p.handle === handle)) handle += '-' + (h >>> 24).toString(16);
     const s = critter(key), disp = el('canvas'); disp.width = disp.height = 12;
     o = { key, handle: String(handle).slice(0, 18), color: s.color, base: s.canvas, sprite: disp, first: Date.now(), solves: 0, popUntil: 0, crownUntil: 0,
-      tools: new Set(), ais: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], miles: [], guest: !!ev.guest, mins: new Map(), landed: 0, sig: -1, progAt: 0, sinceProg: 0, req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
+      tools: new Set(), ais: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], miles: [], guest: !!ev.guest, named: !!ev.player, mins: new Map(), landed: 0, sig: -1, progAt: 0, sinceProg: 0, req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
     const c = o.card = el('button', 'op'); c.type = 'button';
     const main = el('div'), h1 = el('div', 'op-h'), nm = o.nmEl = el('span', '', o.handle);
     nm.style.color = o.color;
@@ -585,7 +589,7 @@
     const list = (s) => [...s].join(', ') || 'none yet';
     $('#cardBody').textContent = [
       `id      ${o.key}`, `ip      ${o.ip || '?'}`, `seen    ${hhmmss(o.first)} -> ${hhmmss(o.last)}`,
-      `score   heat ${Math.round(o.heat)} | ${o.req} req | ${o.scan} scan | ${o.xpl} xpl | ${o.pop} pop | ${o.solves} flag`,
+      `score   heat ${Math.round(o.heat)} | ${o.req} req | ${o.scan} scan | ${o.xpl} xpl | ${o.pop} pop | ${o.solves} flag${o.oob ? ` | ${o.oob} out of bounds` : ''}`,
       `badges  ${o.badges.join(' ') || 'none yet'}`, ...(o.loot ? [`loot    €$ ${o.loot.toLocaleString('en-US')} out of Ed's account`] : []), `driver  ${o.client || 'unknown'}`, `ai      ${list(o.ais)}`, `tools   ${list(o.tools)}`, `boxes   ${list(o.boxes)}`,
       `tricks  ${[...o.tagc].map(([t, n]) => `${t} x${n}`).join(', ') || 'none yet'}`,
       ...(STAGES === RULE_STAGES ? [`rules   ${[...o.rules].map(([t, n]) => `${t} x${n}`).join('; ') || 'none fired yet'}`] : []),
@@ -666,6 +670,26 @@
     kpos = 0; fireFlare('SEE YOU SPACE COWBOY'); snd('solve'); rain.surge(C.tomato, 6000); ed('cheat code accepted. Ed approves~', true);
   });
 
+  // ================= out of scope =================
+  // The club's own sites (BBS, website) are not CTF targets. A known diver attacking one gets carded on the
+  // roster; a stranger from the internet is only a trespasser on the box. `what` names the attack or the SIEM rule.
+  function outOfScope(op, box, what, ip, t, live) {
+    box.ice = Math.max(0, box.ice - 6); box.el.hidden = false; // reads UNDER FIRE for a while, then recovers
+    if (op) {
+      op.oob = (op.oob || 0) + 1; dirty = true;
+      if (firstTime(`o|${op.key}|${box.key}|${what}`)) { milestone(op, t, 'O', `out of bounds: ${what} on ${box.tab}`, 30, '#ffe45c'); note(op, t, `OUT OF BOUNDS: ${what} -> ${box.tab}`); }
+    }
+    if (!live) return;
+    if (op) {
+      if (!once(`oob|${op.key}|${box.key}`, 60000)) return;
+      stamp('out of bounds', `${op.handle}: ${what} on ${box.tab}. not in scope!`, '#ffe45c', true);
+      quip('oob', { op: op.handle, box: box.tab, x: what }, true); snd('whistle');
+    } else if (once(`tres|${box.key}`, 45000)) {
+      stamp('trespasser', `${what} on ${box.tab} from ${spoiler ? 'the internet' : ip}`, C.tomato, false);
+      quip('tres', { box: box.tab, x: what });
+    }
+  }
+
   // ================= event intake =================
   function onEvent(ev, live) {
     if (seen.has(ev.id)) return; // reconnects replay the server backlog
@@ -709,6 +733,7 @@
     if (ev.flip === 'down') { box.down = true; box.ice = 0; op.heat += 10; }
     if (ev.flip === 'up') box.down = false;
     op.heat += 0.02; dirty = true;
+    if (ev.guest && ev.attack) outOfScope(ev.player ? op : null, box, ev.attack, ev.ip, t, live);
     op.boxObj = box; feedLine(ev, op); fire('any', { ev, op, box });
     if (!live) { op.fresh = false; return; }
 
@@ -760,6 +785,10 @@
   function onRule(r, live) {
     if (seen.has('u' + r.id)) return;
     seen.add('u' + r.id);
+    if (r.box) { // a rule about the BBS or the website: out of scope, never a kill-chain light, never a new roster entry
+      stats.rule++; fire('mark', { ts: r.ts, type: 'rule' });
+      return outOfScope(ops.get(r.player) || null, boxFor(r.box), `SIEM rule "${String(r.rule).slice(0, 60)}"`, r.ip, r.ts, live);
+    }
     // ip-only hits (rules that group by source.ip) go to the diver already seen on that ip
     const o = ops.get(r.player) || (!r.player && [...ops.values()].find((p) => p.ip === r.ip)) || getOp({ player: r.player, ip: r.ip });
     const real = String(r.rule).slice(0, 60), name = spoiler ? 'detection rule' : real; // rule names give the technique away
@@ -777,6 +806,11 @@
 
   // ================= render (4Hz, only what changed) =================
   const SPARK = ' ▁▂▃▄▅▆▇█', bar = (f, n = 10) => '█'.repeat(Math.round(f * n)).padEnd(n, '░');
+  // Roster ranking: 'board' (CTF leaderboard first) or 'loud' (top talkers). The button in the roster head flips it.
+  let rankBy = localStorage.getItem('bw-rank') === 'loud' ? 'loud' : 'board', lastOrder = '';
+  const rankBtn = $('#rankBtn'), paintRank = () => { rankBtn.textContent = rankBy === 'loud' ? 'TOP TALKERS' : 'LEADERBOARD'; };
+  rankBtn.addEventListener('click', () => { rankBy = rankBy === 'loud' ? 'board' : 'loud'; localStorage.setItem('bw-rank', rankBy); paintRank(); dirty = true; });
+  paintRank();
   function render() {
     const now = Date.now();
     $('#clock').textContent = hhmmss(now);
@@ -794,8 +828,16 @@
     const loud = list.reduce((a, o) => (o.scan >= 30 && o.scan > (a ? a.scan : 0) ? o : a), null);
     const ghost = list.reduce((a, o) => (!o.scan && o.xpl >= 3 && o.xpl > (a ? a.xpl : 0) ? o : a), null);
     const room = Math.max(3, Math.floor($('#roster').clientHeight / 58));
-    list.forEach((o, i) => {
-      const idle = now - o.last, live = idle < 6000; if (idle < 60000) active++;
+    // What the roster shows. Everybody is on it: CTF players (a known instance), strangers on the CTF hosts, and
+    // visitors to the club's own sites. BOARD = the CTF leaderboard (flags, then heat) with everyone else under it
+    // by heat; LOUD = top talkers, everybody ranked by requests in the last five minutes.
+    const mi = Math.floor(now / 60000), all = [...ops.values()];
+    for (const o of all) { o.r5 = 0; for (let k = 0; k < 5; k++) o.r5 += o.mins.get(mi - k) || 0; }
+    const board = all.filter((o) => o.named).sort((a, b) => b.solves - a.solves || b.heat - a.heat || b.last - a.last);
+    const shown = rankBy === 'loud' ? all.sort((a, b) => b.r5 - a.r5 || b.req - a.req)
+      : [...board, ...all.filter((o) => !o.named).sort((a, b) => b.heat - a.heat || b.req - a.req)];
+    shown.forEach((o, i) => {
+      const idle = now - o.last, live = idle < 6000; if (!o.guest && idle < 60000) active++;
       const bi = Math.floor(now / 3000); if (bi !== o.bt) { const d = Math.min(bi - o.bt, 18); o.buckets.splice(0, d); while (o.buckets.length < 18) o.buckets.push(0); o.bt = bi; }
       const max = Math.max(4, ...o.buckets);
       o.rankEl.textContent = i + 1;
@@ -803,10 +845,14 @@
       o.stEl.className = 'op-st' + (live ? ' st-' + o.kind : '');
       o.subEl.textContent = [o.ip, o.box, o.tool, ...o.ais].filter(Boolean).join(' · ');
       o.spEl.textContent = o.buckets.map((n) => SPARK[Math.ceil(n / max * 8)]).join('');
-      o.nEl.textContent = Math.round(o.heat); o.nEl.append(el('small', '', `${o.req}r ${o.xpl}x ${o.pop}p`));
-      o.card.className = 'op' + (live ? ' live' : '') + (idle > 60000 ? ' away' : '') + (focus === o.key ? ' focus' : '');
-      o.stuck = cfg.stuck && !spoiler && o.sinceProg >= 40 && now - o.progAt > STUCK_MS && idle < 300000;
-      o.badges = [o.stuck && 'STUCK', o.ai && (o.ai === 'agent?' ? 'BOT?' : 'AI'), o.blood && '1ST', o === loud && 'LOUD', o === ghost && 'GHOST', o.key === kicker && 'KICKER', o.owl && 'OWL'].filter(Boolean);
+      if (rankBy === 'loud') { o.nEl.textContent = o.r5; o.nEl.append(el('small', '', `req/5m · ${o.req} all`)); }
+      else if (o.named) { o.nEl.textContent = `${o.solves}★`; o.nEl.append(el('small', '', `heat ${Math.round(o.heat)} · ${o.req}r`)); }
+      else { o.nEl.textContent = Math.round(o.heat); o.nEl.append(el('small', '', `${o.req}r ${o.xpl}x ${o.pop}p`)); }
+      o.card.className = 'op' + (o.named ? '' : ' rando') + (live ? ' live' : '') + (idle > 60000 ? ' away' : '') + (focus === o.key ? ' focus' : '');
+      o.stuck = !o.guest && cfg.stuck && !spoiler && o.sinceProg >= 40 && now - o.progAt > STUCK_MS && idle < 300000;
+      // who is this, if not a player: a scanner by its tool, a bot by its client, otherwise some rando
+      const what = o.named ? '' : o.tools.size ? 'SCANNER' : o.ai || /^(script|headless)$/.test(o.client || '') ? 'BOT' : o.guest ? 'VISITOR' : 'RANDO';
+      o.badges = [what, o.oob && 'OOB', o.stuck && 'STUCK', o.ai && (o.ai === 'agent?' ? 'BOT?' : 'AI'), o.blood && '1ST', o === loud && 'LOUD', o === ghost && 'GHOST', o.key === kicker && 'KICKER', o.owl && 'OWL'].filter(Boolean);
       o.bdEl.textContent = o.badges.join(' ');
       STAGES.forEach(([k], n) => o.chEl.children[n].classList.toggle('on', o.chain.has(k)));
       dress(o, now < o.crownUntil ? 'crown' : now < o.popUntil ? 'shades' : idle > 60000 ? 'sleep' : live && o.kind === 'scan' ? 'hat' : live && o.kind === 'auth' ? 'sweat' : '');
@@ -817,9 +863,10 @@
     const hm = stats.hm = [0, 0, 0, 0]; // flags and landed exploits: hand-driven divers, then AI-driven ones
     for (const o of list) { const m = o.ai ? 2 : 0; hm[m] += o.solves; hm[m + 1] += o.landed; }
     $('#hm').textContent = `HUMANS ${hm[0]} flags \u00b7 ${hm[1]} landed   vs   MACHINES ${hm[2]} flags \u00b7 ${hm[3]} landed`;
-    rivalry(list); if (focusBox) renderBox(focusBox, now); else renderCard(focus && ops.get(focus)); saver(ready && now - lastLive > 60000);
+    rivalry(board); if (focusBox) renderBox(focusBox, now); else renderCard(focus && ops.get(focus)); saver(ready && now - lastLive > 60000);
     $('#hot').textContent = spoiler || !cfg.hotPaths || !hot.size ? '' : 'HOT PATHS  ' + [...hot].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p.slice(0, 24)} x${Math.round(n)}`).join('  |  ');
-    if (dirty) { dirty = false; $('#roster').replaceChildren(...list.slice(0, room).map((o) => o.card)); }
+    const top10 = shown.slice(0, room), order = top10.map((o) => o.key).join();
+    if (dirty || order !== lastOrder) { dirty = false; lastOrder = order; $('#roster').replaceChildren(...top10.map((o) => o.card)); }
     $('#sOps').textContent = active; $('#sRate').textContent = stats.times.length;
     $('#sScan').textContent = stats.scan; $('#sXpl').textContent = stats.xpl; $('#sPop').textContent = stats.pop; $('#sFlag').textContent = stats.solve; $('#sAi').textContent = list.filter((o) => o.ai).length;
     const top = Math.max(1, ...allBoxes().map((b) => b.req));

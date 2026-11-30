@@ -35,10 +35,12 @@ It is one small Node server and a static page. There is no install step and noth
 
 ## ✨ Features
 
-- **Live attack view.** One pixel critter per player, ranked by heat, firing packets at the boxes they are attacking.
+- **Live attack view.** One pixel critter per player, firing packets at the boxes they are attacking.
+- **Everybody on the net.** The roster lists CTF players as a leaderboard (flags, then heat), with strangers, bots and scanners under them. One button flips it to top talkers: everyone ranked by requests in the last five minutes.
 - **Real detections.** On NG-SIEM, each light on a player's kill chain is one of the real `Blackwall CTF - *` correlation rules firing for that player.
 - **In scope, and not.** The three acts sit in a red `IN SCOPE` zone on the right. Everything outside it is scenery, not a target.
-- **The club's own sites too.** On NG-SIEM, visitors to the DC205 BBS (telnet, SSH, finger and IRC connections, failed sessions, fail2ban bans) fire at a `BBS` box, and dc205.org web traffic (Cloudflare Logpush) at a `WWW` box. They are scenery: never on the roster, scoreboard or awards, never journaled, and they share a small pool of critters. `BBS=0` and `WWW=0` turn them off.
+- **The club's own sites too.** On NG-SIEM, visitors to the DC205 BBS (telnet, SSH, finger and IRC connections, failed sessions, fail2ban bans) fire at a `BBS` box, and dc205.org web traffic (Cloudflare Logpush) at a `WWW` box. They are scenery: listed on the roster below the players, never on the leaderboard or awards, and never journaled. `BBS=0` and `WWW=0` turn them off.
+- **Out of bounds.** An attack on the BBS or the website is out of scope. A known player who tries one gets a whistle, a yellow `OUT OF BOUNDS` stamp and an `OOB` badge on their roster card; a stranger from the internet gets a `TRESPASSER` stamp on the box. NG-SIEM rules named `DC205 BBS - *` and `DC205 WWW - *` raise the same calls.
 - **Flags from CTFd.** Solves, first bloods and automatic player names, with a player token or an admin token.
 - **AI tracking.** Spots declared AI agents by user agent, guesses at agent loops by rhythm, and keeps a humans against machines tally.
 - **Survives a crash.** Everything shown is journaled to disk and restored on start, so a restart mid-event keeps the scoreboard.
@@ -69,7 +71,7 @@ You need **Node 21.7 or newer** and nothing else. Fonts come from Google Fonts a
 | :-- | :-- |
 | **Status bar** (top) | Source and link state, Ed's bank balance, the morale meter, missed alerts, `SOUND` and `SETTINGS` |
 | **Header** | Counters for divers, events per minute, scans, exploits, pops, AI-driven divers and flags, plus Ed and his speech bubble |
-| **Operators** (left) | The roster: critter, status, IP, current box, tools, an activity sparkline, badges and the kill chain |
+| **On the net** (left) | The roster: critter, status, IP, current box, tools, an activity sparkline, badges and the kill chain |
 | **Arena** (middle) | The boxes behind the Blackwall. Every request is a packet from a diver to a box. ICE drains under attack |
 | **The Wire** (right) | The live feed, with a filter box. Floods from one diver collapse into one counting line |
 | **Footer** | Ed's console, per-box totals, a session timeline, the humans against machines tally and the health strip |

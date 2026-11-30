@@ -85,6 +85,9 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .op:hover, .op:focus-visible { background: rgba(57,255,20,.07); outline: 1px dashed var(--green-dim); }
 .op.focus { background: rgba(255,90,54,.13); box-shadow: inset 3px 0 0 var(--tomato); }
 .op.away { opacity: .42; }
+/* Not a CTF player: a stranger, bot or scanner. Listed, but quieter, and with no kill chain to light. */
+.op.rando { opacity: .72; } .op.rando.away { opacity: .36; } .op.rando .op-chain { visibility: hidden; } .op.rando .op-n { font-size: 1.4rem; color: var(--dim); }
+.roster-head .snd { font-size: .68rem; padding: 0 .4em; }
 .op-rank { font: 1.4rem var(--pix); color: var(--dim); text-align: right; }
 .op canvas { width: 3rem; height: 3rem; image-rendering: pixelated; }
 .op.live canvas { animation: bob .5s steps(2) infinite; }

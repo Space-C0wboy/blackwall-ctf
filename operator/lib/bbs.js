@@ -19,7 +19,7 @@ export function bbsEvent(e, whois = () => null) {
   if (!w || !ip || e.component === 'web') return null;
   const ban = e['event.action'] === 'Ban';
   return {
-    id: `bbs-${e['@id']}`, ts: Number(e['@timestamp']) || Date.now(), ip: String(ip), player: whois(String(ip)), act: null, box: 'svc:bbs', guest: true,
+    id: `bbs-${e['@id']}`, ts: Number(e['@timestamp']) || Date.now(), ip: String(ip), player: whois(String(ip)), act: null, box: 'svc:bbs', guest: true, attack: ban ? 'fail2ban-ban' : null,
     method: ban ? 'F2B' : String(e['service.name'] || 'BBS').toUpperCase().slice(0, 12), host: 'bbs.dc205.org', path: w[2], query: '',
     status: w[1], origin: null, tool: null, client: null, ai: null, ua: '', tags: ban ? ['banned'] : [], kind: w[0], flip: null, challenge: null, service: 'bbs',
   };

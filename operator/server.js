@@ -173,7 +173,7 @@ async function rules() {
     try {
       const hits = join(await search(RULES_QUERY, env.RULES_LOOKBACK || '30m'));
       for (const h of hits) emit('rule', { ...h, old: !primed });
-      if (!primed) console.log(`[rules] ok: watching "${prefix}*" correlation rules (${hits.length} hits in the window)`);
+      if (!primed) console.log(`[rules] ok: watching "${prefix}*" and the out-of-scope "DC205 BBS/WWW - *" correlation rules (${hits.length} hits in the window)`);
       primed = true; H.rulesAt = Date.now(); H.rulesErr = '';
     } catch (e) { H.rulesErr = e.message.slice(0, 120); console.error(`[rules] ERROR: ${e.message}`); }
     await sleep(Number(env.RULES_POLL_MS || 20000));
@@ -197,7 +197,7 @@ async function scenery(name, query, lookback, pollMs, map) {
 const off = (v) => /^(0|false|no)$/i.test(v || '');
 function sceneryStart() {
   if (!off(env.BBS)) scenery('bbs', env.BBS_QUERY || BBS_QUERY, env.BBS_LOOKBACK || '15m', Number(env.BBS_POLL_MS || 30000), (e) => bbsEvent(e, ingest.whois));
-  if (!off(env.WWW)) scenery('www', env.WWW_QUERY || WWW_QUERY, env.WWW_LOOKBACK || '10m', Number(env.WWW_POLL_MS || 15000), (e) => wwwEvent(ingest(e)));
+  if (!off(env.WWW)) scenery('www', env.WWW_QUERY || WWW_QUERY, env.WWW_LOOKBACK || '10m', Number(env.WWW_POLL_MS || 15000), (e) => wwwEvent(ingest(e), e));
 }
 
 function tail() {

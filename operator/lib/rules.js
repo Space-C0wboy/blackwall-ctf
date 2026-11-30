@@ -13,14 +13,18 @@ export const RULES_QUERY = '#repo="xdr_indicatorsrepo" Ngsiem.event.type=/^ngsie
 const val = (v) => (v === undefined || v === null || v === '-' ? '' : String(v));
 
 // Returns a function: rows of RULES_QUERY -> the hits not handed out before.
-export function createRuleJoin({ prefix = 'Blackwall CTF - ', whois = () => null } = {}) {
+// Rule families about the club's own sites, which are out of scope for the CTF: a hit names the box it is about.
+export const OUT_OF_SCOPE = { 'DC205 BBS - ': 'svc:bbs', 'DC205 WWW - ': 'svc:www' };
+
+export function createRuleJoin({ prefix = 'Blackwall CTF - ', whois = () => null, outOfScope = OUT_OF_SCOPE } = {}) {
   const dets = new Map(), done = new Set();
   return (rows) => {
     const hits = [];
     for (const e of rows) {
       const name = val(e['rule.name']);
-      if (e['Ngsiem.event.type'] !== 'ngsiem-rule-trigger-event' || !name.startsWith(prefix)) continue;
-      dets.set(e['Ngsiem.detection.id'], { rule: name.slice(prefix.length, prefix.length + 60), sev: Number(e['event.severity']) || 0, ts: Number(e.ts) || Date.now() });
+      const fam = name.startsWith(prefix) ? prefix : Object.keys(outOfScope).find((p) => name.startsWith(p));
+      if (e['Ngsiem.event.type'] !== 'ngsiem-rule-trigger-event' || !fam) continue;
+      dets.set(e['Ngsiem.detection.id'], { rule: name.slice(fam.length, fam.length + 60), sev: Number(e['event.severity']) || 0, ts: Number(e.ts) || Date.now(), box: outOfScope[fam] });
     }
     for (const e of rows) {
       const d = dets.get(e['Ngsiem.detection.id']);
@@ -33,7 +37,7 @@ export function createRuleJoin({ prefix = 'Blackwall CTF - ', whois = () => null
         const id = `${e['Ngsiem.detection.id']}|${player || ip}`;
         if ((!player && !ip) || done.has(id)) continue;
         done.add(id);
-        hits.push({ id, ts: d.ts, rule: d.rule, sev: d.sev, player, ip });
+        hits.push({ id, ts: d.ts, rule: d.rule, sev: d.sev, player, ip, ...(d.box && { box: d.box }) });
       }
     }
     if (dets.size > 5000) dets.clear();

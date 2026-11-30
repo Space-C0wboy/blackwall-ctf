@@ -26,3 +26,8 @@ test('duplicates and lines with no real peer are dropped', () => {
   assert.equal(bbsEvent(e({ 'event.action': 'connection_accepted', component: 'web', 'source.ip': '172.18.0.1' })), null); // Docker gateway, not the visitor
   assert.equal(bbsEvent(e({ 'event.action': 'connection_accepted', 'source.ip': undefined })), null);
 });
+
+test('only a fail2ban ban counts as an attack on the BBS', () => {
+  assert.equal(bbsEvent(e({ 'event.action': 'Ban', jail: 'dc205-sbbs' })).attack, 'fail2ban-ban');
+  assert.equal(bbsEvent(e({ 'event.action': 'session_failed', 'service.name': 'SSH' })).attack, null);
+});

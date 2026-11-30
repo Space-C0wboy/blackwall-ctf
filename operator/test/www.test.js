@@ -28,3 +28,12 @@ test('attacks and errors on out-of-scope sites never count as CTF exploits or po
 test('non-request lines are dropped', () => {
   assert.equal(wwwEvent(createPipeline()({ '@id': 't', 'Vendor.content': 'tests' })), null);
 });
+
+test('what made a request look like an attack rides along as "attack"', () => {
+  assert.equal(run().attack, null);
+  assert.equal(run({ 'url.path': '/.env' }).attack, 'sensitive-path');
+  assert.equal(run({ 'user_agent.original': 'gobuster/3.6' }).attack, 'gobuster');
+  const blocked = (action) => wwwEvent(createPipeline()(cf()), { 'Vendor.SecurityAction': action }).attack;
+  assert.equal(blocked('block'), 'waf-block');
+  assert.equal(blocked('linkMazeInjected'), null); // AI Labyrinth decorates pages for crawlers; it is not an attack
+});
