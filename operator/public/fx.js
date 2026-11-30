@@ -177,7 +177,7 @@
   function closePodium() { if (!podEl) return; cancelAnimationFrame(podRaf); podEl.remove(); podEl = null; }
   function podium() {
     closePodium();
-    const top = [...ops.values()].filter((o) => !o.guest).sort((a, b) => b.heat - a.heat).slice(0, 3);
+    const top = [...ops.values()].filter((o) => o.named).sort((a, b) => b.solves - a.solves || b.heat - a.heat).slice(0, 3); // the roster's leaderboard order
     if (!top.length) return 'nobody to put on a podium yet!';
     podEl = el('div', 'podium'); podEl.setAttribute('role', 'dialog'); podEl.setAttribute('aria-label', 'Final standings');
     const cv = el('canvas', 'pod-fx'), h = el('h1', 'glitch', 'FINAL STANDINGS'), row = el('div', 'pod-row');

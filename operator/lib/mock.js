@@ -37,7 +37,22 @@ const SCENES = {
 const QUIET = ['browse', 'browse', 'platform', 'nosqli', 'idor', 'graphql', 'crash', 'sealed'];
 const LOUD = ['agent', 'dirbust', 'sqlmap', 'nuclei', 'brute', 'dirbust', 'boxdown'];
 
-export function startMock(push, solve) {
+// The club's own sites (BBS, website), in the shapes NG-SIEM hands over, so the simulation also shows those boxes
+// and the out-of-scope calls. Strangers use documentation addresses; now and then a player wanders out of bounds.
+const STRANGERS = Array.from({ length: 9 }, (_, i) => `192.0.2.${20 + i * 7}`);
+function startScenery(scenery) {
+  let gid = 0;
+  setInterval(() => {
+    const r = Math.random(), oob = r < 0.04, ip = oob ? R(PLAYERS).ip : R(STRANGERS), base = { '@id': `g${++gid}`, '@timestamp': String(Date.now()) };
+    if (r > 0.6) return scenery('bbs', { ...base, 'source.ip': ip, component: 'term', 'event.action': R(['connection_accepted', 'connection_accepted', 'connection_accepted', 'session_failed', 'Ban']), 'service.name': R(['Telnet', 'Telnet', 'SSH', 'Finger']) });
+    const atk = oob || r < 0.12;
+    scenery('www', { ...base, 'http.request.method': 'GET', 'http.response.status_code': atk ? '404' : '200', 'url.domain': 'www.dc205.org', 'client.ip': ip,
+      'url.path': atk ? R(['/.env', '/backup.zip', '/.git/config', '/admin']) : R(['/', '/about', '/events', '/feed', '/wp-content/logo.png']), 'user_agent.original': atk && !oob ? 'gobuster/3.6' : BROWSER });
+  }, 1500);
+}
+
+export function startMock(push, solve, scenery) {
+  if (scenery) startScenery(scenery);
   const CHALS = ['Invite Gate', 'Roster Dump', 'Wire Fraud', 'Dead Drop', 'Cold Backup'], taken = new Set();
   let sid = 0;
   setInterval(() => {

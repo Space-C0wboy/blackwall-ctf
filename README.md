@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/dashboard.png" width="900" alt="The Blackwall 0P3R4T0R dashboard in simulation mode: a ranked roster of pixel-critter divers on the left, target boxes behind the Blackwall in the middle with Ed's shift log, sticky notes and small TV below them, the live request feed on the right, and news, football and stock tickers along the bottom">
+<img src="docs/images/dashboard.png" width="900" alt="The Blackwall 0P3R4T0R dashboard in simulation mode: the DC205 crest in the header, a roster of pixel critters on the left with the CTF leaderboard first and scanners below it, the scoreboard, BBS and website boxes behind the Blackwall with Ed's shift log, TV and sticky notes under them, the three acts stacked in a red IN SCOPE zone, the live request feed on the right, and news, football and stock tickers along the bottom">
 
 # BLACKWALL//0P3R4T0R
 

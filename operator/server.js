@@ -464,5 +464,8 @@ setInterval(() => { const h = health(); for (const c of clients) send(c, 'health
 if (SOURCE === 'ngsiem') { ngsiem(); if (RULES_ON && hasFalcon()) rules(); if (hasFalcon()) sceneryStart(); }
 else if (SOURCE === 'tail') tail();
 else if (SOURCE === 'replay') replay();
-else { startMock(push, (s) => emit('solve', s)); status(true, 'simulation'); }
+else { // the simulation's BBS and website visitors go through the same mappers as the real ones
+  startMock(push, (s) => emit('solve', s), (site, raw) => { const ev = site === 'bbs' ? bbsEvent(raw, ingest.whois) : wwwEvent(ingest(raw), raw); if (ev) emit('ev', ev); });
+  status(true, 'simulation');
+}
 if (env.CTFD_URL && env.CTFD_TOKEN && SOURCE !== 'replay') ctfd();
