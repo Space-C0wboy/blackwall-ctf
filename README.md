@@ -37,6 +37,8 @@ It is one small Node server and a static page. There is no install step and noth
 
 - **Live attack view.** One pixel critter per player, ranked by heat, firing packets at the boxes they are attacking.
 - **Real detections.** On NG-SIEM, each light on a player's kill chain is one of the real `Blackwall CTF - *` correlation rules firing for that player.
+- **In scope, and not.** The three acts sit in a red `IN SCOPE` zone on the right. Everything outside it is scenery, not a target.
+- **The club's own sites too.** On NG-SIEM, visitors to the DC205 BBS (telnet, SSH, finger and IRC connections, failed sessions, fail2ban bans) fire at a `BBS` box, and dc205.org web traffic (Cloudflare Logpush) at a `WWW` box. They are scenery: never on the roster, scoreboard or awards, never journaled, and they share a small pool of critters. `BBS=0` and `WWW=0` turn them off.
 - **Flags from CTFd.** Solves, first bloods and automatic player names, with a player token or an admin token.
 - **AI tracking.** Spots declared AI agents by user agent, guesses at agent loops by rhythm, and keeps a humans against machines tally.
 - **Survives a crash.** Everything shown is journaled to disk and restored on start, so a restart mid-event keeps the scoreboard.
@@ -378,6 +380,8 @@ The browser side has no automated tests. It was checked by hand in simulation mo
 │   ├── lib/
 │   │   ├── normalize.js     raw Traefik or parsed NG-SIEM event -> one flat event
 │   │   ├── rules.js         correlation-rule hits -> one hit per player
+│   │   ├── bbs.js           DC205 BBS log event -> one flat guest event
+│   │   ├── www.js           dc205.org Cloudflare event -> one flat guest event
 │   │   └── mock.js          the simulation's fake players
 │   ├── public/
 │   │   ├── app.js           roster, arena, feed, cards, console

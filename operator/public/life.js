@@ -196,7 +196,7 @@
   // ================= sticky notes =================
   // the first note is a real nudge for the first flag (the invite gate): the encoding and the theme, never the answer
   const NOTES = ['gate code:\nits just\nb64. so\nl33t.', 'DO NOT\nREBOOT\nact2', 'ask Lamp\n???', 'patch\ntuesday\n(which one)', 'call back\nNetWatch', 'wifi:\nblackwall\n-guest'];
-  const SPOTS = [[35, 84, -4], [44, 85, 3], [53, 83, -2], [39, 77, 5], [48, 77, -5], [44, 75, 2]] // bottom middle, clear of the traffic; the back row peeks over the front;
+  const SPOTS = [[33, 84, -4], [41, 85, 3], [48, 83, -2], [36, 77, 5], [45, 77, -5], [41, 75, 2]] // bottom middle, clear of the traffic and left of the IN SCOPE zone; the back row peeks over the front;
   const stuck = [];
   let fallen = 0;
   function paintStickies() {

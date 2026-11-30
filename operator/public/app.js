@@ -275,9 +275,9 @@
   // ================= state =================
   const BOXES = {
     platform: { tab: 'CTFD', name: 'SCOREBOARD', c: C.cyan, x: '4%', y: '3%', r: '-1.6deg', art: " .-=[ CTFD ]=-\n | o  o  o  o |\n '------------'" },
-    act1: { tab: 'ACT 1', name: 'BLACKWALL BAZAAR', c: C.green, x: '66%', y: '5%', r: '1.4deg', art: '  /\\/\\/\\/\\/\\/\\\n [ BAZAAR  $$ ]\n |_|_|__|_|_|_|' },
-    act2: { tab: 'ACT 2', name: 'THE REBOOT', c: C.amber, x: '66%', y: '31%', r: '.8deg', art: "  .----------.\n  | > _      |\n  '---[##]---'" },
-    act3: { tab: 'ACT 3', name: 'SEALED', c: '#a06bff', x: '35%', y: '54%', r: '-1.1deg', art: '   .-""""""-.\n  /   ????   \\\n  \\__SEALED__/' },
+    act1: { tab: 'ACT 1', name: 'BLACKWALL BAZAAR', c: C.green, x: '67.5%', y: '5%', r: '1.4deg', art: '  /\\/\\/\\/\\/\\/\\\n [ BAZAAR  $$ ]\n |_|_|__|_|_|_|' },
+    act2: { tab: 'ACT 2', name: 'THE REBOOT', c: C.amber, x: '67.5%', y: '37%', r: '.8deg', art: "  .----------.\n  | > _      |\n  '---[##]---'" },
+    act3: { tab: 'ACT 3', name: 'SEALED', c: '#a06bff', x: '67.5%', y: '69%', r: '-1.1deg', art: '   .-""""""-.\n  /   ????   \\\n  \\__SEALED__/' },
     wild: { tab: '???', name: 'UNMAPPED HOST', c: '#7dffcf', x: '4%', y: '28%', r: '1.8deg', art: '  ~ ~ ~ ? ~ ~ ~\n   off the map\n  ~ ~ ~ ~ ~ ~ ~' },
   };
   const ops = new Map(), seen = new Set(), cool = new Map();
@@ -303,15 +303,18 @@
   }
   for (const [k, b] of Object.entries(BOXES)) mountBox(k, b);
   // Boxes the adapter names by service role ("svc:hub"). Capped: names come off the wire.
-  // Boxes sit on a loose 3 x 4 grid (columns 4/35/66%, rows about 25% apart) so none overlap at any window size. The bottom quarter is the desk: stamps, sticky notes, Ed's TV.
-  const SLOTS = [['35%', '28%', '-.9deg', C.cyan], ['66%', '57%', '1.2deg', C.tomato], ['35%', '1%', '-1.3deg', '#ff7ab8']];
+  // Boxes sit on a loose 3 x 4 grid (columns 4/34.5/67.5%, rows about 26% apart) so none overlap at any window size. The bottom quarter of the left and middle columns is the desk: Ed's TV on the left, sticky notes and stamps in the middle.
+  // The right column, full height, is the IN SCOPE zone (.scope in style.css) and holds only the three acts; everything else stays left of it.
+  const SLOTS = [['34.5%', '27%', '-.9deg', C.cyan], ['34.5%', '53%', '1.2deg', C.tomato], ['34.5%', '1%', '-1.3deg', '#ff7ab8']];
   const dyn = new Map();
   function boxFor(key) {
     if (Object.hasOwn(BOXES, key)) return BOXES[key];
     if (dyn.has(key)) return dyn.get(key);
     if (!key.startsWith('svc:') || dyn.size >= SLOTS.length) return BOXES.wild;
     const [x, y, r, c] = SLOTS[dyn.size], name = key.slice(4).toUpperCase();
-    const b = mountBox(key, { tab: name, name: 'PLAYER INSTANCES', c, x, y, r, art: BOXES.act2.art });
+    // Not CTF boxes: the club's Synchronet BBS (lib/bbs.js) and its public website (lib/www.js).
+    const [label, art] = { 'svc:bbs': ['DC205 BBS', "  .-[ SYNCHRONET ]-.\n  | telnet ssh irc |\n  '----------------'"], 'svc:www': ['DC205.ORG', "  .--[ WWW ]--.\n  | <html> :) |\n  '-----------'"] }[key] || ['PLAYER INSTANCES', BOXES.act2.art];
+    const b = mountBox(key, { tab: name, name: label, c, x, y, r, art });
     dyn.set(key, b);
     return b;
   }
@@ -320,7 +323,8 @@
   const ADJ = ['neon', 'glitch', 'turbo', 'static', 'pixel', 'chrome', 'laser', 'fuzzy', 'hyper', 'zero', 'mango', 'tofu', 'void', 'soda', 'mochi', 'rogue'];
   const ANI = ['tanuki', 'gecko', 'moth', 'corgi', 'axolotl', 'crow', 'ferret', 'mantis', 'otter', 'possum', 'koi', 'bat', 'lynx', 'newt', 'wasp', 'yak'];
   function getOp(ev) {
-    const key = ev.player || ev.ip;
+    // Anonymous guests share a small pool of critters, so internet noise on the BBS and website cannot grow this map without bound.
+    const key = ev.player || (ev.guest ? `guest-${hash(String(ev.ip)) % 24}` : ev.ip);
     let o = ops.get(key);
     if (o) return o;
     if (ev.player && (o = ops.get(ev.ip))) { ops.delete(ev.ip); o.key = key; ops.set(key, o); return o; } // seen by ip first, now we know who it is
@@ -329,7 +333,7 @@
     if ([...ops.values()].some((p) => p.handle === handle)) handle += '-' + (h >>> 24).toString(16);
     const s = critter(key), disp = el('canvas'); disp.width = disp.height = 12;
     o = { key, handle: String(handle).slice(0, 18), color: s.color, base: s.canvas, sprite: disp, first: Date.now(), solves: 0, popUntil: 0, crownUntil: 0,
-      tools: new Set(), ais: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], miles: [], mins: new Map(), landed: 0, sig: -1, progAt: 0, sinceProg: 0, req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
+      tools: new Set(), ais: new Set(), boxes: new Set(), tagc: new Map(), rules: new Map(), chain: new Set(), log: [], badges: [], miles: [], guest: !!ev.guest, mins: new Map(), landed: 0, sig: -1, progAt: 0, sinceProg: 0, req: 0, scan: 0, xpl: 0, pop: 0, heat: 0, last: 0, kind: 'ok', buckets: new Array(18).fill(0), bt: 0, fresh: true };
     const c = o.card = el('button', 'op'); c.type = 'button';
     const main = el('div'), h1 = el('div', 'op-h'), nm = o.nmEl = el('span', '', o.handle);
     nm.style.color = o.color;
@@ -671,6 +675,7 @@
     const op = getOp(ev), box = boxFor(String(ev.box)), v = { op: op.handle, box: box.tab, x: ev.tags[0] || ev.tool };
     const landed = ev.kind === 'exploit' && ev.status < 400;
     const t = live ? Date.now() : ev.ts; // restored history keeps its own clock
+    if (!ev.guest) op.guest = false; // a BBS visitor who also plays the CTF is a diver
     if (!op.req) op.first = t;
     op.req++; op.last = Math.max(op.last, t); op.kind = ev.kind; op.ip = ev.ip; op.box = box.tab; if (ev.tool) op.tool = ev.tool;
     const mi = Math.floor(t / 60000); op.mins.set(mi, (op.mins.get(mi) || 0) + 1);
@@ -690,7 +695,7 @@
     if (ev.kind === 'pop') op.popUntil = Date.now() + 30000;
     if ((ev.kind === 'pop' || ev.flip === 'down') && !kicker) kicker = op.key;
     if (ev.kind === 'exploit' || ev.kind === 'pop' || ev.flip) note(op, ev.ts, `${ev.flip ? 'box ' + ev.flip : ev.kind === 'pop' ? '5xx' : v.x + (landed ? ' landed?' : '')} -> ${box.tab} (${ev.status})`);
-    if (!spoiler) { hot.set(ev.path, (hot.get(ev.path) || 0) + 1); if (hot.size > 2000) hot.clear(); }
+    if (!spoiler && !ev.guest) { hot.set(ev.path, (hot.get(ev.path) || 0) + 1); if (hot.size > 2000) hot.clear(); }
     const bi = Math.floor(op.last / 3000); if (bi !== op.bt) { const d = Math.min(bi - op.bt, 18); op.buckets.splice(0, d); while (op.buckets.length < 18) op.buckets.push(0); op.bt = bi; }
     op.buckets[17]++;
     box.req++; box.el.hidden = false;
@@ -784,7 +789,7 @@
       b.iceEl.textContent = `ICE ${bar(b.ice / 100)} ${String(Math.round(b.ice)).padStart(3)}%`;
       b.hits.textContent = b.req;
     }
-    const list = [...ops.values()].sort((a, b) => b.heat - a.heat || b.last - a.last);
+    const list = [...ops.values()].filter((o) => !o.guest).sort((a, b) => b.heat - a.heat || b.last - a.last); // guests (BBS visitors) are scenery
     let active = 0;
     const loud = list.reduce((a, o) => (o.scan >= 30 && o.scan > (a ? a.scan : 0) ? o : a), null);
     const ghost = list.reduce((a, o) => (!o.scan && o.xpl >= 3 && o.xpl > (a ? a.xpl : 0) ? o : a), null);

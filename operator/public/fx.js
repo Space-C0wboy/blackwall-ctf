@@ -177,7 +177,7 @@
   function closePodium() { if (!podEl) return; cancelAnimationFrame(podRaf); podEl.remove(); podEl = null; }
   function podium() {
     closePodium();
-    const top = [...ops.values()].sort((a, b) => b.heat - a.heat).slice(0, 3);
+    const top = [...ops.values()].filter((o) => !o.guest).sort((a, b) => b.heat - a.heat).slice(0, 3);
     if (!top.length) return 'nobody to put on a podium yet!';
     podEl = el('div', 'podium'); podEl.setAttribute('role', 'dialog'); podEl.setAttribute('aria-label', 'Final standings');
     const cv = el('canvas', 'pod-fx'), h = el('h1', 'glitch', 'FINAL STANDINGS'), row = el('div', 'pod-row');
@@ -191,7 +191,7 @@
       row.append(col);
     }
     // closing-ceremony awards, all from numbers the dashboard already keeps
-    const all = [...ops.values()], best = (f, ok = (o) => f(o) > 0) => all.filter(ok).sort((a, b) => f(b) - f(a))[0];
+    const all = [...ops.values()].filter((o) => !o.guest), best = (f, ok = (o) => f(o) > 0) => all.filter(ok).sort((a, b) => f(b) - f(a))[0];
     const aw = el('div', 'pod-aw'), hm = stats.hm || [0, 0, 0, 0];
     for (const [title, o, why] of [
       ['FIRST BLOOD', all.find((p) => p.blood), (p) => 'first through a flag'],

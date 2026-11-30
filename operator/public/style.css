@@ -29,14 +29,16 @@ body::before { /* vignette so the rain falls into the dark */
 .shell { position: relative; z-index: 2; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; gap: 1.1rem; padding: 1rem 1.4rem .8rem; }
 
 /* ---- header ------------------------------------------------------------------------------ */
-.top { display: grid; grid-template-columns: auto 1fr minmax(18rem, 26vw); gap: .3rem 2rem; align-items: end; }
+/* The DC205 crest spans the whole header; the title is a little smaller than it was so the crest costs no width. */
+.logo { grid-row: 1 / span 2; align-self: center; height: clamp(5rem, 7.2vw, 8.5rem); width: auto; margin-right: -1.1rem; filter: drop-shadow(0 0 10px rgba(255,43,160,.45)); }
+.top { display: grid; grid-template-columns: auto auto 1fr minmax(18rem, 26vw); gap: .3rem 2rem; align-items: end; }
 /* one status line across the very top: where the feed comes from on the left, Ed's vitals and the controls on the right */
-.topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: .2rem 1.5rem; }
+.topbar { grid-column: 2 / -1; display: flex; justify-content: space-between; align-items: center; gap: .2rem 1.5rem; }
 .topbar > .sub, .topbar > .life-line { flex: none; }
 @media (max-width: 1250px) { .topbar { flex-wrap: wrap; } }
 .topbar .sub { margin-top: 0; }
 .kana { font-family: var(--kana); color: var(--tomato); letter-spacing: .3em; font-size: .85rem; }
-h1 { margin: 0; font: 400 clamp(2.4rem, 4.2vw, 5rem)/.85 var(--pix); letter-spacing: .04em; white-space: nowrap; }
+h1 { margin: 0; font: 400 clamp(2.2rem, 3.55vw, 4.3rem)/.85 var(--pix); letter-spacing: .04em; white-space: nowrap; }
 .glitch { position: relative; color: var(--green); text-shadow: 0 0 12px rgba(57,255,20,.5); }
 .glitch::before, .glitch::after { content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; }
 .glitch::before { color: var(--magenta); animation: g1 2.6s infinite linear alternate-reverse; }
@@ -106,6 +108,11 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 @keyframes wall { 0%,100% { opacity: .85 } 42% { opacity: .5 } 44% { opacity: 1; transform: translateX(2px) } 46% { transform: none } 80% { opacity: .7 } }
 .doodle { position: absolute; right: 1%; bottom: 0; margin: 0; color: var(--dim); font-size: .8rem; opacity: .7; }
 
+/* The CTF's own boxes (the three acts) sit in this zone on the right; everything outside it is scenery, not a target. */
+.scope { position: absolute; left: 65%; right: .5%; top: 0; bottom: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(255,43,62,.11) 0 14px, rgba(255,43,62,.05) 14px 28px); border: 1px dashed var(--red); box-shadow: inset 0 0 40px rgba(255,43,62,.12); }
+.scope b { position: absolute; right: 0; top: 0; padding: 0 .6rem; background: var(--red); color: #14040a; font: 400 1.3rem/1.1 var(--pix); letter-spacing: .18em; }
+.scope span { position: absolute; right: .5rem; bottom: .2rem; color: var(--red); font-size: .7rem; letter-spacing: .12em; opacity: .8; }
 .box { position: absolute; left: var(--x); top: var(--y); width: min(29%, 17rem); transform: rotate(var(--r)); padding: 0 .6rem .45rem;
   background: rgba(8,13,11,.92); border: 1px solid var(--c); box-shadow: 5px 5px 0 color-mix(in srgb, var(--c) 22%, transparent), 0 0 26px color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); }
 .box[hidden] { display: none; }
@@ -129,7 +136,7 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
   75% { filter: hue-rotate(22deg) saturate(1.6); translate: 3px -1px; clip-path: inset(38% 0 30% 0) }
 }
 
-.stamps { position: absolute; left: 3.2rem; bottom: .4rem; z-index: 4; display: flex; flex-direction: column-reverse; gap: .5rem; align-items: flex-start; pointer-events: none; }
+.stamps { position: absolute; left: 35%; bottom: .4rem; z-index: 4; display: flex; flex-direction: column-reverse; gap: .5rem; align-items: flex-start; pointer-events: none; }
 .stamp { --c: var(--amber); padding: .15rem .8rem .2rem; border: 3px double var(--c); color: var(--c); background: rgba(7,9,10,.88); transform: rotate(var(--r)); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 35%, transparent); animation: stamp .28s steps(4) both, fade .5s 4.6s forwards; }
 .stamp b { display: block; font: 2.1rem/.9 var(--pix); letter-spacing: .08em; text-transform: uppercase; }
 .stamp span { font-size: .82rem; color: var(--txt); }
@@ -362,7 +369,7 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .side { position: absolute; width: 15.5rem; z-index: 3; padding-bottom: .5rem; opacity: .93; animation: popIn .25s steps(4) both; }
 .side pre { margin: 0; font: .8rem/1.35 var(--mono); color: var(--txt); white-space: pre; overflow: hidden; }
 .side.slam { animation: slam .25s steps(4) forwards; }
-.tv { position: absolute; right: 1%; bottom: 1%; width: 33%; min-height: 0; z-index: 1; padding-bottom: .4rem; }
+.tv { position: absolute; left: 4%; bottom: 1%; width: 29%; min-height: 0; z-index: 1; padding-bottom: .4rem; }
 .tv iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; filter: saturate(.8) contrast(1.1); }
 @keyframes slam { to { scale: 1 .02; opacity: 0; } }
 .sticky { position: absolute; margin: 0; width: 5.6rem; min-height: 4.6rem; padding: .45rem .4rem; background: #ffe45c; color: #2a1c00; font: 700 1.05rem/1.05 Caveat, "Comic Sans MS", cursive; white-space: pre-wrap; rotate: var(--r); box-shadow: 3px 4px 0 rgba(0,0,0,.45); z-index: 2; }
@@ -397,7 +404,7 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 
 @media (max-width: 1100px) {
   html, body { overflow: auto; }
-  .shell { height: auto; } .top, main, .bottom { grid-template-columns: 1fr; }
+  .shell { height: auto; } .top, main, .bottom { grid-template-columns: 1fr; } .logo { grid-row: auto; height: 6rem; } .topbar { grid-column: 1; }
   .arena { height: 34rem; } .win { min-height: 22rem; } #wire { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }

@@ -4,7 +4,7 @@
   'use strict';
   const { on, cfg, C, $, el, ops, allBoxes, ed, hhmmss, stats, CMDS, snd, STUCK_MS } = window.BW;
   const state = window.BW.state;
-  const ranked = () => [...ops.values()].sort((a, b) => b.heat - a.heat || b.last - a.last);
+  const ranked = () => [...ops.values()].filter((o) => !o.guest).sort((a, b) => b.heat - a.heat || b.last - a.last);
   const ago = (ms) => (ms == null ? 'never' : ms < 90000 ? `${Math.round(ms / 1000)}s` : ms < 5400000 ? `${Math.round(ms / 60000)}m` : `${(ms / 3600000).toFixed(1)}h`);
 
   // ================= health strip =================

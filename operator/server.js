@@ -8,6 +8,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createPipeline } from './lib/normalize.js';
 import { createRuleJoin, RULES_QUERY } from './lib/rules.js';
+import { bbsEvent, BBS_QUERY } from './lib/bbs.js';
+import { wwwEvent, WWW_QUERY } from './lib/www.js';
 import { startMock } from './lib/mock.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -49,14 +51,17 @@ const REC_NAME = SOURCE === 'replay' ? '' : env.RECORD_FILE ?? (LIVE ? 'session.
 const REC_PATH = REC_NAME ? path.resolve(dir, REC_NAME) : null;
 const CAPS = { ev: Number(env.BACKLOG || 50000), solve: 500, rule: 2000 };
 const LOGS = { ev: backlog, solve: solves, rule: ruleHits }, sent = new Set();
+// Scenery (BBS and dc205.org visitors) gets its own short log and is never journaled: internet noise must not
+// push CTF history out of the backlog, and after a restart the next poll refills it.
+const guests = [];
 function keep(type, d) { // false = already have it (a restart re-fetches the last window from the source)
   const k = type + d.id;
   if (sent.has(k)) return false;
   if (sent.size > 300000) sent.clear();
   sent.add(k);
-  const log = LOGS[type];
+  const log = d.guest ? guests : LOGS[type];
   log.push(d);
-  if (log.length > CAPS[type]) log.shift();
+  if (log.length > (d.guest ? 2000 : CAPS[type])) log.shift();
   return true;
 }
 if (LIVE && REC_PATH && fs.existsSync(REC_PATH)) {
@@ -76,8 +81,8 @@ const rec = REC_PATH ? fs.createWriteStream(REC_PATH, { flags: 'a' }) : null;
 const H = { evAt: 0, lag: null, pollAt: 0, rulesAt: 0, rulesErr: '', bytes: REC_PATH && fs.existsSync(REC_PATH) ? fs.statSync(REC_PATH).size : 0 };
 function emit(type, d) { // 'ev' (access event) | 'solve' (flag captured) | 'rule' (correlation rule hit)
   if (!keep(type, d)) return;
-  if (type === 'ev') { H.evAt = Date.now(); H.lag = H.evAt - d.ts; }
-  if (rec) { const line = JSON.stringify({ t: type, at: Date.now(), d }) + '\n'; H.bytes += Buffer.byteLength(line); rec.write(line); }
+  if (type === 'ev' && !d.guest) { H.evAt = Date.now(); H.lag = H.evAt - d.ts; }
+  if (rec && !d.guest) { const line = JSON.stringify({ t: type, at: Date.now(), d }) + '\n'; H.bytes += Buffer.byteLength(line); rec.write(line); }
   for (const c of clients) send(c, type, d);
 }
 function push(raw) {
@@ -173,6 +178,26 @@ async function rules() {
     } catch (e) { H.rulesErr = e.message.slice(0, 120); console.error(`[rules] ERROR: ${e.message}`); }
     await sleep(Number(env.RULES_POLL_MS || 20000));
   }
+}
+
+// DC205 BBS visitors (lib/bbs.js), from the BBS box's own logs in NG-SIEM. A few events an hour, so a slow
+// poll over a wide window; emit() drops what an earlier poll already sent.
+// dc205.org web traffic (lib/www.js) comes the same way from Cloudflare Logpush, which delivers in batches a
+// minute or two behind, hence the wide window there too.
+async function scenery(name, query, lookback, pollMs, map) {
+  for (;;) {
+    try {
+      const rows = await search(query, lookback);
+      rows.sort((a, b) => Number(a['@timestamp']) - Number(b['@timestamp']));
+      for (const e of rows) { const ev = map(e); if (ev) emit('ev', ev); }
+    } catch (e) { console.error(`[${name}] ERROR: ${e.message}`); }
+    await sleep(pollMs);
+  }
+}
+const off = (v) => /^(0|false|no)$/i.test(v || '');
+function sceneryStart() {
+  if (!off(env.BBS)) scenery('bbs', env.BBS_QUERY || BBS_QUERY, env.BBS_LOOKBACK || '15m', Number(env.BBS_POLL_MS || 30000), (e) => bbsEvent(e, ingest.whois));
+  if (!off(env.WWW)) scenery('www', env.WWW_QUERY || WWW_QUERY, env.WWW_LOOKBACK || '10m', Number(env.WWW_POLL_MS || 15000), (e) => wwwEvent(ingest(e)));
 }
 
 function tail() {
@@ -388,7 +413,7 @@ async function refreshGames() {
 if (CFB_ON) { refreshGames(); setInterval(refreshGames, 90000); }
 
 // ---- http -----------------------------------------------------------------------------------
-const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/life.js': ['life.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/life.js': ['life.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/logo.png': ['logo.png', 'image/png'] };
 // Optional shared password (HTTP Basic, any user name). The browser asks once and reuses it for the event stream.
 // shortcut: no lockout on wrong guesses and the password crosses the network in the clear, so put TLS in front
 // (a tunnel or reverse proxy) before exposing this beyond a trusted LAN.
@@ -421,6 +446,7 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, rules: RULES_ON, names: loadNames(), status: lastStatus });
     for (const ev of backlog) send(res, 'ev', ev);
+    for (const ev of guests) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
     for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
     send(res, 'synced', {}); send(res, 'health', health()); send(res, 'room', room); if (quotes.length) send(res, 'ticker', quotes); if (news.length) send(res, 'news', news); if (games.length) send(res, 'games', games);
@@ -435,7 +461,7 @@ http.createServer((req, res) => {
 }).listen(PORT, HOST, () => console.log(`Blackwall 0P3R4T0R [${SOURCE}] -> http://${HOST}:${PORT}`));
 setInterval(() => { const h = health(); for (const c of clients) send(c, 'health', h); }, 5000); // doubles as the keep-alive
 
-if (SOURCE === 'ngsiem') { ngsiem(); if (RULES_ON && hasFalcon()) rules(); }
+if (SOURCE === 'ngsiem') { ngsiem(); if (RULES_ON && hasFalcon()) rules(); if (hasFalcon()) sceneryStart(); }
 else if (SOURCE === 'tail') tail();
 else if (SOURCE === 'replay') replay();
 else { startMock(push, (s) => emit('solve', s)); status(true, 'simulation'); }
