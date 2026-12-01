@@ -459,7 +459,7 @@ http.createServer((req, res) => {
   }
   if (p === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-    send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, rules: RULES_ON, names: loadNames(), status: lastStatus });
+    send(res, 'hello', { source: SOURCE, spoilerSafe: SPOILER_SAFE, rules: RULES_ON, names: loadNames(), status: lastStatus, wifi: env.EVENT_WIFI || '' });
     for (const ev of backlog) send(res, 'ev', ev);
     for (const ev of guests) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });

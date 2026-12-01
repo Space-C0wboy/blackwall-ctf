@@ -439,3 +439,5 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .memo-list { display: grid; gap: .8rem; margin: .6rem 0; }
 .memo { margin: 0; padding: .6rem .8rem; background: #f3ead2; color: #2b2418; font: .82rem/1.35 var(--mono); white-space: pre-wrap; box-shadow: 3px 4px 0 rgba(0,0,0,.5); }
 .memo:nth-child(odd) { rotate: -.4deg; } .memo:nth-child(even) { rotate: .5deg; }
+.sticky.wifi { left: 8%; top: 63%; z-index: 3; width: auto; min-width: 8.5rem; min-height: 0; padding: .5rem .7rem .55rem; rotate: -2.5deg; background: #9be8ff; font-size: 1.3rem; line-height: 1.1; }
+.sticky.wifi::before { content: ""; position: absolute; left: 50%; top: -.45rem; width: 3.2rem; height: .9rem; translate: -50% 0; rotate: 3deg; background: rgba(255,255,255,.55); box-shadow: 0 1px 2px rgba(0,0,0,.25); }

@@ -207,6 +207,15 @@
     }
     while (stuck.length > want) stuck.pop().remove();
   }
+  // The real event Wi-Fi (EVENT_WIFI in .env, " | " starts a new line): pinned, so it never falls or rotates out.
+  // With it set, the joke wifi note points at this one instead of handing out a fake network.
+  const wifi = el('pre', 'sticky wifi'); wifi.hidden = true; arena.append(wifi);
+  on('hello', ({ wifi: w }) => {
+    wifi.textContent = w ? 'EVENT WI-FI\n' + String(w).slice(0, 120).split(' | ').join('\n') : '';
+    NOTES[NOTES.length - 1] = w ? 'wifi is on\nthe PINNED\nnote. not\nthis one' : 'wifi:\nblackwall\n-guest';
+  });
+  const paintWifi = () => { wifi.hidden = !cfg.stickies || !wifi.textContent; };
+  setInterval(paintWifi, 1000);
   on('live', ({ ev }) => { // one comes unstuck when a box goes dark
     if (ev.flip !== 'down' || !stuck.length) return;
     const n = stuck.pop(); fallen++; n.classList.add('fall'); setTimeout(() => n.remove(), 1500);
