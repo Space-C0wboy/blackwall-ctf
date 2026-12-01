@@ -51,8 +51,24 @@ function startScenery(scenery) {
   }, 1500);
 }
 
-export function startMock(push, solve, scenery) {
+// Lamp's container watchdog, as NG-SIEM rows after parser 1.4.0: a box hits a limit now and then, and sometimes
+// wedges and gets auto-restarted a few seconds later (5 minutes on the real box).
+function startWatchdog(box) {
+  let wid = 0;
+  const row = (p, svc, kind, extra) => box({ '@id': `wd${++wid}`, '@timestamp': String(Date.now()), 'event.action': kind, 'ctf.player': p.id, 'ctf.service': svc,
+    'container.name': `bw-${p.id.slice(0, 13)}-${svc}-1`, 'ctf.container.pids_limit': '256', 'ctf.container.mem_limit': '536870912', ...extra });
+  setInterval(() => {
+    if (Math.random() > 0.35) return;
+    const p = R(PLAYERS), svc = Math.random() < 0.15 ? 'hub' : `act${p.act}`, kind = R(['pids_limit_hit', 'mem_limit_hit', 'cpu_pegged', 'oom_kill']);
+    row(p, svc, kind, kind === 'cpu_pegged' ? { 'ctf.container.pegged_sec': String(N(60, 90)) } : {});
+    if (kind === 'cpu_pegged') setTimeout(() => row(p, svc, 'cpu_peg_cleared', { 'ctf.container.pegged_sec': String(N(70, 120)) }), N(8000, 20000));
+    else if (Math.random() < 0.4) setTimeout(() => row(p, svc, 'auto_restart', { 'ctf.container.wedged_sec': String(N(30, 300)) }), N(4000, 9000));
+  }, 10000);
+}
+
+export function startMock(push, solve, scenery, box) {
   if (scenery) startScenery(scenery);
+  if (box) startWatchdog(box);
   const CHALS = ['Invite Gate', 'Roster Dump', 'Wire Fraud', 'Dead Drop', 'Cold Backup'], taken = new Set();
   let sid = 0;
   setInterval(() => {

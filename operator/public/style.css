@@ -414,3 +414,28 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
   .arena { height: 34rem; } .win { min-height: 22rem; } #wire { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+
+/* ---- operator's console (ops.js) ---- */
+.breach dd { min-width: 4.4ch; }
+.breach.reset dd { animation: breach-reset .5s steps(2) 4; }
+@keyframes breach-reset { 50% { color: #fff; text-shadow: 0 0 26px var(--red); } }
+.box-hw { display: flex; gap: .7em; margin-top: .15rem; font-size: .6rem; letter-spacing: .03em; color: var(--green); opacity: .8; white-space: nowrap; }
+.hw.warm { color: var(--amber); opacity: 1; } .hw.hot { color: var(--red); opacity: 1; text-shadow: 0 0 6px var(--red); }
+.box .reboot { display: none; }
+.box.rebooting .reboot { display: grid; place-items: center; position: absolute; inset: 0; font: 1.35rem/1 var(--pix); letter-spacing: .18em; color: #120a00;
+  background: repeating-linear-gradient(-45deg, var(--amber) 0 14px, #ffd36b 14px 28px); background-size: 40px 40px; opacity: .93; animation: reboot-sweep .8s linear infinite; }
+@keyframes reboot-sweep { to { background-position: 40px 0; } }
+.syslog { margin: .3rem 0 .2rem; padding-top: .25rem; border-top: 1px dashed var(--line); font-size: .6rem; line-height: 1.3; color: var(--green); opacity: .78;
+  white-space: pre; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.syslog::first-line { color: var(--tomato); }
+.todo { position: absolute; left: 4%; top: 21.5%; width: 26%; display: flex; flex-direction: column; padding: .35rem .55rem .45rem; rotate: 1.2deg;
+  background: repeating-linear-gradient(#f4f0e2 0 1.05em, #c9d8ef 1.05em calc(1.05em + 1px)); color: #2b2418; font: 700 .98rem/1.05 Caveat, "Comic Sans MS", cursive;
+  box-shadow: 3px 4px 0 rgba(0,0,0,.45); border-left: 3px solid #e86a6a; }
+.todo b { color: #b3121f; letter-spacing: .06em; font-size: 1.05rem; }
+.todo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo .done { color: #b3121f; text-decoration: line-through 2px; }
+.memo-btn { color: var(--red); border-color: var(--red); }
+.memos { width: min(46rem, 92vw); max-height: 86vh; overflow: auto; padding: 0 1.1rem .8rem; }
+.memo-list { display: grid; gap: .8rem; margin: .6rem 0; }
+.memo { margin: 0; padding: .6rem .8rem; background: #f3ead2; color: #2b2418; font: .82rem/1.35 var(--mono); white-space: pre-wrap; box-shadow: 3px 4px 0 rgba(0,0,0,.5); }
+.memo:nth-child(odd) { rotate: -.4deg; } .memo:nth-child(even) { rotate: .5deg; }

@@ -329,6 +329,20 @@ Click `SETTINGS`, or type `settings`. Every feature and effect has a switch, sav
 
 </details>
 
+### Operator's console
+
+The bits that make the board look like 0P3R4T0R's real admin desk (`public/ops.js`, Settings > OPERATOR'S CONSOLE).
+
+| Piece | What it does |
+|---|---|
+| Since breach | A factory "days since" sign in the stats row, in hours:minutes. A pop, box down, dead container or flag resets it |
+| Container meters | PID / MEM / CPU lights on the act and hub boxes from Lamp's container watchdog (`lib/watchdog.js`). A hit goes red and fades over 5 minutes; a death or auto restart sweeps `SECTOR REBOOT` over the box |
+| Audit log | `tail -f` of the core's syslog under the roster: real events re-voiced, plus the operator's own cron failures and notes |
+| Classified memos | `CLASSIFIED n/12` in the header. Memos from 0P3R4T0R whose lines un-redact as the room lights more of the kill chain |
+| 0P3R4T0R's TODO | His sticky; a line strikes through when the room lights its stage. In projector mode a line stays redacted until then |
+
+The console also answers a few commands that `help` does not list. Finding them is the point.
+
 ## 🎬 Event day
 
 A short checklist for running it in front of a room.

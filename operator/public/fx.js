@@ -281,6 +281,13 @@
       ['street', 'Street noise', "notices from Ed's building in the news ticker"],
       ['resignation', 'Resignation letter', 'types itself when the last challenge falls'],
     ]],
+    ["OPERATOR'S CONSOLE", [
+      ['breach', 'Breach counter', 'time since the last pop, box down or flag, in the header'],
+      ['meters', 'Container meters', "PID / MEM / CPU lights on each box from Lamp's watchdog; SECTOR REBOOT on a restart"],
+      ['syslog', 'Audit log', "the core's syslog under the roster: real events, re-voiced"],
+      ['memos', 'Classified memos', 'memos from 0P3R4T0R that un-redact as the room lights the kill chain'],
+      ['todo', "0P3R4T0R's TODO", 'his sticky; lines strike through as the room breaks them'],
+    ]],
   ];
   const modal = el('div', 'modal'), panel = el('section', 'win set'), checks = {};
   modal.hidden = true; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Settings');

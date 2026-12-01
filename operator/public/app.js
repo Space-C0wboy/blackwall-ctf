@@ -14,7 +14,8 @@
   const DEFAULTS = { sound: false, rain: true, packets: true, stamps: true, flares: true, edTalk: true, saver: true, hotPaths: true, rivalry: true, moods: true,
     boxDamage: true, wallFx: true, packetStyles: true, runners: true, crt: true, atmosphere: true, rainWords: true, doodles: true, popups: true, boot: true, timeline: true, health: true, stuck: true, ticker: true, news: true, scores: true,
     morale: true, edWindows: true, alerts: true, typos: true, afk: true, stains: true, stickies: true, shiftLog: true, wrongCalls: true, wallScars: true,
-    desperate: true, resignation: true, ads: true, street: true, bank: true, tv: true, projector: false };
+    desperate: true, resignation: true, ads: true, street: true, bank: true, tv: true, projector: false,
+    breach: true, meters: true, syslog: true, memos: true, todo: true };
   const CALM_OFF = ['flares', 'saver', 'boxDamage', 'wallFx', 'runners', 'crt', 'atmosphere', 'rainWords', 'doodles', 'popups', 'boot', 'ads', 'tv'];
   const cfg = { ...DEFAULTS };
   if (calm) for (const k of CALM_OFF.concat('rain', 'packets')) cfg[k] = false; // reduced-motion starts quiet
@@ -770,7 +771,7 @@
     seen.add('s' + s.id); stats.solve++; fire('mark', { ts: s.ts, type: 'flag' });
     const o = ops.get(s.player) || [...ops.values()].find((p) => p.handle.toLowerCase() === String(s.user).toLowerCase());
     const user = o ? o.handle : String(s.user).slice(0, 18), chal = String(s.challenge).slice(0, 28);
-    fire('flag', { chal: String(s.challenge), live }); // every solve by anyone: the room's progress drives Ed's morale
+    fire('flag', { chal: String(s.challenge), live, ts: s.ts }); // every solve by anyone: the room's progress drives Ed's morale
     if (o) {
       o.solves++; o.heat += s.first ? 40 : 25; o.chain.add('solve'); if (s.first) o.blood = true;
       note(o, s.ts, `${s.first ? 'FIRST BLOOD' : 'solved'}: ${chal}`); dirty = true;
@@ -902,8 +903,8 @@
   });
 
   // everything the effects layer (fx.js) is allowed to touch
-  window.BW = { on, fire, cfg, saveCfg, DEFAULTS, CALM_OFF, C, KIND, GLYPHS, $, el, rnd, pick, clamp, ops, allBoxes, rain, wire, snd, ed, fireFlare, stamp, once, hhmmss, stats, CMDS, setFocus, STUCK_MS, slop: 0,
-    state: () => ({ focus, ready, spoiler, kicker, rules: STAGES === RULE_STAGES }) };
+  window.BW = { on, fire, cfg, saveCfg, DEFAULTS, CALM_OFF, C, KIND, GLYPHS, $, el, rnd, pick, clamp, ops, allBoxes, boxFor, rain, wire, snd, ed, fireFlare, stamp, once, hhmmss, stats, CMDS, setFocus, STUCK_MS, slop: 0,
+    state: () => ({ focus, ready, spoiler, kicker, rules: STAGES === RULE_STAGES, stages: STAGES.map(([k]) => k) }) };
 
   // ================= link =================
   const es = new EventSource('/events');
@@ -929,6 +930,7 @@
   es.addEventListener('ev', (e) => onEvent(JSON.parse(e.data), ready));
   es.addEventListener('rule', (e) => { const r = JSON.parse(e.data); onRule(r, ready && !r.old); });
   es.addEventListener('solve', (e) => { const s = JSON.parse(e.data); onSolve(s, ready && !s.old); });
+  es.addEventListener('box', (e) => { const d = JSON.parse(e.data); fire('watchdog', { d, box: boxFor(d.box), op: ops.get(d.player) || null, live: ready }); }); // ops.js
   es.addEventListener('health', (e) => fire('health', JSON.parse(e.data)));
   es.addEventListener('room', (e) => fire('room', JSON.parse(e.data)));
   es.addEventListener('ticker', (e) => fire('ticker', JSON.parse(e.data)));

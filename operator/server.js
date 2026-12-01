@@ -10,6 +10,7 @@ import { createPipeline, playerOf } from './lib/normalize.js';
 import { createRuleJoin, RULES_QUERY } from './lib/rules.js';
 import { bbsEvent, BBS_QUERY } from './lib/bbs.js';
 import { wwwEvent, WWW_QUERY } from './lib/www.js';
+import { watchdogEvent, WATCHDOG_QUERY } from './lib/watchdog.js';
 import { startMock } from './lib/mock.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +42,7 @@ let lastStatus = { ok: true, msg: 'starting' };
 const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
 const IGNORE_UA = env.IGNORE_UA ?? 'OperatorDaemon|review-bot';
 const ingest = createPipeline({ actMap: env.ACT_MAP || '', spoilerSafe: SPOILER_SAFE, scanRate: env.SCAN_RATE || '20/5', agentSteps: Number(env.AGENT_STEPS ?? 10), ignoreUa: IGNORE_UA });
-const solves = [], ruleHits = [];
+const solves = [], ruleHits = [], boxHits = [];
 const RULES_ON = SOURCE === 'ngsiem' && !/^(0|false|no)$/i.test(env.RULES || '');
 // Recordings hold player IPs and request paths: keep them out of git (*.rec.jsonl is ignored).
 // The recording is also the crash journal: live sources write one by default and read it back on start,
@@ -49,8 +50,8 @@ const RULES_ON = SOURCE === 'ngsiem' && !/^(0|false|no)$/i.test(env.RULES || '')
 const LIVE = SOURCE === 'ngsiem' || SOURCE === 'tail';
 const REC_NAME = SOURCE === 'replay' ? '' : env.RECORD_FILE ?? (LIVE ? 'session.rec.jsonl' : '');
 const REC_PATH = REC_NAME ? path.resolve(dir, REC_NAME) : null;
-const CAPS = { ev: Number(env.BACKLOG || 50000), solve: 500, rule: 2000 };
-const LOGS = { ev: backlog, solve: solves, rule: ruleHits }, sent = new Set();
+const CAPS = { ev: Number(env.BACKLOG || 50000), solve: 500, rule: 2000, box: 500 };
+const LOGS = { ev: backlog, solve: solves, rule: ruleHits, box: boxHits }, sent = new Set();
 // Scenery (BBS and dc205.org visitors) gets its own short log and is never journaled: internet noise must not
 // push CTF history out of the backlog, and after a restart the next poll refills it.
 const guests = [];
@@ -80,7 +81,7 @@ if (LIVE && REC_PATH && fs.existsSync(REC_PATH)) {
 }
 const rec = REC_PATH ? fs.createWriteStream(REC_PATH, { flags: 'a' }) : null;
 const H = { evAt: 0, lag: null, pollAt: 0, rulesAt: 0, rulesErr: '', bytes: REC_PATH && fs.existsSync(REC_PATH) ? fs.statSync(REC_PATH).size : 0 };
-function emit(type, d) { // 'ev' (access event) | 'solve' (flag captured) | 'rule' (correlation rule hit)
+function emit(type, d) { // 'ev' (access event) | 'solve' (flag captured) | 'rule' (correlation rule hit) | 'box' (container watchdog)
   if (!keep(type, d)) return;
   if (type === 'ev' && !d.guest) { H.evAt = Date.now(); H.lag = H.evAt - d.ts; }
   if (rec && !d.guest) { const line = JSON.stringify({ t: type, at: Date.now(), d }) + '\n'; H.bytes += Buffer.byteLength(line); rec.write(line); }
@@ -188,12 +189,13 @@ async function rules() {
 // poll over a wide window; emit() drops what an earlier poll already sent.
 // dc205.org web traffic (lib/www.js) comes the same way from Cloudflare Logpush, which delivers in batches a
 // minute or two behind, hence the wide window there too.
-async function scenery(name, query, lookback, pollMs, map) {
+// Lamp's container watchdog (lib/watchdog.js) rides the same loop as a 'box' event: a few lines an hour at most.
+async function scenery(name, query, lookback, pollMs, map, type = 'ev') {
   for (;;) {
     try {
       const rows = await search(query, lookback);
       rows.sort((a, b) => Number(a['@timestamp']) - Number(b['@timestamp']));
-      for (const e of rows) { const ev = map(e); if (ev) emit('ev', ev); }
+      for (const e of rows) { const ev = map(e); if (ev) emit(type, ev); }
     } catch (e) { console.error(`[${name}] ERROR: ${e.message}`); }
     await sleep(pollMs);
   }
@@ -202,6 +204,7 @@ const off = (v) => /^(0|false|no)$/i.test(v || '');
 function sceneryStart() {
   if (!off(env.BBS)) scenery('bbs', env.BBS_QUERY || BBS_QUERY, env.BBS_LOOKBACK || '15m', Number(env.BBS_POLL_MS || 30000), (e) => bbsEvent(e, ingest.whois));
   if (!off(env.WWW)) scenery('www', env.WWW_QUERY || WWW_QUERY, env.WWW_LOOKBACK || '10m', Number(env.WWW_POLL_MS || 15000), (e) => wwwEvent(ingest(e), e));
+  if (!off(env.WATCHDOG)) scenery('watchdog', env.WATCHDOG_QUERY || WATCHDOG_QUERY, env.WATCHDOG_LOOKBACK || '15m', Number(env.WATCHDOG_POLL_MS || 20000), watchdogEvent, 'box');
 }
 
 function tail() {
@@ -244,7 +247,7 @@ async function replay() {
   for (let n = 0; ; n++) {
     const i = n % rows.length, r = rows[i];
     await sleep(i ? Math.min(Math.max(r.at - rows[i - 1].at, 0) / speed, 2000) : 1500); // pause at each loop
-    emit(r.t === 'solve' || r.t === 'rule' ? r.t : 'ev', { ...r.d, id: `r${n}`, ts: Date.now() });
+    emit(r.t === 'solve' || r.t === 'rule' || r.t === 'box' ? r.t : 'ev', { ...r.d, id: `r${n}`, ts: Date.now() });
   }
 }
 
@@ -417,7 +420,7 @@ async function refreshGames() {
 if (CFB_ON) { refreshGames(); setInterval(refreshGames, 90000); }
 
 // ---- http -----------------------------------------------------------------------------------
-const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/life.js': ['life.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/logo.png': ['logo.png', 'image/png'] };
+const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/fx.js': ['fx.js', 'text/javascript'], '/extra.js': ['extra.js', 'text/javascript'], '/life.js': ['life.js', 'text/javascript'], '/ops.js': ['ops.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/logo.png': ['logo.png', 'image/png'] };
 // Optional shared password (HTTP Basic, any user name). The browser asks once and reuses it for the event stream.
 // shortcut: no lockout on wrong guesses and the password crosses the network in the clear, so put TLS in front
 // (a tunnel or reverse proxy) before exposing this beyond a trusted LAN.
@@ -461,6 +464,7 @@ http.createServer((req, res) => {
     for (const ev of guests) send(res, 'ev', ev);
     for (const s of solves) send(res, 'solve', { ...s, old: true });
     for (const r of ruleHits) send(res, 'rule', { ...r, old: true });
+    for (const b of boxHits) send(res, 'box', b);
     send(res, 'synced', {}); send(res, 'health', health()); send(res, 'room', room); if (quotes.length) send(res, 'ticker', quotes); if (news.length) send(res, 'news', news); if (games.length) send(res, 'games', games);
     clients.add(res);
     req.on('close', () => clients.delete(res));
@@ -477,7 +481,8 @@ if (SOURCE === 'ngsiem') { ngsiem(); if (RULES_ON && hasFalcon()) rules(); if (h
 else if (SOURCE === 'tail') tail();
 else if (SOURCE === 'replay') replay();
 else { // the simulation's BBS and website visitors go through the same mappers as the real ones
-  startMock(push, (s) => emit('solve', s), (site, raw) => { const ev = site === 'bbs' ? bbsEvent(raw, ingest.whois) : wwwEvent(ingest(raw), raw); if (ev) emit('ev', ev); });
+  startMock(push, (s) => emit('solve', s), (site, raw) => { const ev = site === 'bbs' ? bbsEvent(raw, ingest.whois) : wwwEvent(ingest(raw), raw); if (ev) emit('ev', ev); },
+    (raw) => { const d = watchdogEvent(raw); if (d) emit('box', d); });
   status(true, 'simulation');
 }
 if (env.CTFD_URL && env.CTFD_TOKEN && SOURCE !== 'replay') ctfd();
