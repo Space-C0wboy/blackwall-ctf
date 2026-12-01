@@ -41,7 +41,26 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
   const [rateN, rateS] = scanRate.split('/').map(Number); // N 404s within S seconds = a fuzzer, whatever the UA says
   const misses = new Map();
   const acts = actMap.split(',').map((p) => p.split('=').map((s) => s.trim())).filter((p) => p[0] && p[1]);
-  const ipPlayer = new Map(); // a player's hub/platform hits carry no player id: remember ip -> player
+  // A player's platform hits carry no player id: remember who has been seen on each ip, and with which user agents.
+  // Players share ips (a venue NAT, a VPN exit), so an id-less request is only credited when one player fits:
+  // the only one on that ip, or the only one there who has used this exact user agent. Otherwise nobody is blamed.
+  // shortcut: two players on one ip with the same browser build stay unattributed; upgrade by having CTFd name
+  // the logged-in user in a response header that Traefik logs.
+  const ipPlayers = new Map(); // ip -> Map(player -> Set(ua))
+  const learn = (ip, player, ua = '') => {
+    if (ipPlayers.size > 5000) ipPlayers.clear(); // keys come off the wire: never grow without bound
+    let m = ipPlayers.get(ip); if (!m) ipPlayers.set(ip, m = new Map());
+    let uas = m.get(player); if (!uas) m.set(player, uas = new Set());
+    if (ua && uas.size < 16) uas.add(ua.slice(0, 200)); // 200: what the journal keeps, so a restore matches
+  };
+  const whois = (ip, ua = '') => {
+    ua = ua.slice(0, 200);
+    const m = ipPlayers.get(ip);
+    if (!m) return null;
+    if (m.size === 1) return m.keys().next().value;
+    const fits = ua ? [...m].filter(([, uas]) => uas.has(ua)) : [];
+    return fits.length === 1 ? fits[0][0] : null;
+  };
   const health = new Map();
   let seq = 0;
 
@@ -70,8 +89,8 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
     tool = tool ? String(tool).toLowerCase().replace(/^(zaproxy|owasp.?zap)$/, 'zap') : null;
 
     let player = first(e, 'ctf.player') || (host.match(UUID) || host.match(PID) || [])[1] || null;
-    if (player) { player = String(player).toLowerCase(); ipPlayer.set(ip, player); }
-    else player = ipPlayer.get(ip) || null;
+    if (player) { player = String(player).toLowerCase(); learn(ip, player, ua); }
+    else player = whois(ip, ua);
 
     let act = first(e, 'ctf.act') || (router.match(ACT) || host.match(ACT) || path.match(ACT) || [])[1];
     if (!act) { const hay = `${router} ${service} ${host}`.toLowerCase(); act = (acts.find(([k]) => hay.includes(k.toLowerCase())) || [])[1]; }
@@ -140,7 +159,7 @@ export function createPipeline({ actMap = '', spoilerSafe = false, scanRate = '2
       challenge: first(e, 'ctf.challenge') || null, service: service.replace(/@.*/, ''),
     };
   }
-  ingest.learn = (ip, player) => ipPlayer.set(ip, player); // restoring from the journal
-  ingest.whois = (ip) => ipPlayer.get(ip) || null; // for rule hits that only carry an ip
+  ingest.learn = learn; // restoring from the journal
+  ingest.whois = (ip) => whois(ip); // for rule hits and BBS lines, which only carry an ip
   return ingest;
 }

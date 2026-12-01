@@ -85,3 +85,38 @@ test('AI drivers: declared user agent is named; a script on an act/think cadence
   assert.equal(run('Mozilla/5.0 Chrome/130', 4000, 30).some((e) => e.ai), false);
   assert.equal(run('curl/8.9', 120000, 30).some((e) => e.ai), false);
 });
+
+// Shared IPs (venue NAT, a VPN exit): id-less traffic is only credited when it is clear whose it is.
+const A = 'p1aac77d95f31', B = 'p67db491bfaeb', FF = 'Mozilla/5.0 Firefox/128.0', CH = 'Mozilla/5.0 Chrome/131.0';
+const own = (pid, ua) => raw({ RequestHost: `hub-${pid}.ctf.dc205.org`, ServiceName: `bw-${pid}-hub@docker`, 'request_User-Agent': ua });
+const platform = (ua) => raw({ RequestHost: 'ctf.dc205.org', RequestPath: '/challenges', 'request_User-Agent': ua });
+
+test('one player on an ip: their platform hits and ip-only lookups are theirs', () => {
+  const p = createPipeline();
+  p(own(A, FF));
+  assert.equal(p(platform(CH)).player, A); // any browser: nobody else is on this ip
+  assert.equal(p.whois('203.0.113.9'), A);
+});
+
+test('two players on an ip: the browser breaks the tie, otherwise nobody is blamed', () => {
+  const p = createPipeline();
+  p(own(A, FF)); p(own(B, CH));
+  assert.equal(p(platform(FF)).player, A);
+  assert.equal(p(platform(CH)).player, B);
+  assert.equal(p(platform('curl/8.5.0')).player, null); // a browser neither of them has used
+  assert.equal(p.whois('203.0.113.9'), null); // rule hits and BBS lines carry no browser
+});
+
+test('two players on an ip with the same browser: nobody is blamed', () => {
+  const p = createPipeline();
+  p(own(A, FF)); p(own(B, FF));
+  assert.equal(p(platform(FF)).player, null);
+  assert.equal(p(own(A, FF)).player, A); // their own instance is still theirs
+});
+
+test('restoring from the journal rebuilds the same picture', () => {
+  const p = createPipeline();
+  p.learn('203.0.113.9', A, FF); p.learn('203.0.113.9', B, CH);
+  assert.equal(p(platform(CH)).player, B);
+  assert.equal(p.whois('203.0.113.9'), null);
+});

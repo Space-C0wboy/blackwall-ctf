@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { createPipeline } from './lib/normalize.js';
+import { createPipeline, playerOf } from './lib/normalize.js';
 import { createRuleJoin, RULES_QUERY } from './lib/rules.js';
 import { bbsEvent, BBS_QUERY } from './lib/bbs.js';
 import { wwwEvent, WWW_QUERY } from './lib/www.js';
@@ -72,7 +72,8 @@ if (LIVE && REC_PATH && fs.existsSync(REC_PATH)) {
       const r = JSON.parse(l);
       if (!LOGS[r.t] || !r.d || (IGNORE_UA && r.d.ua && new RegExp(IGNORE_UA, 'i').test(r.d.ua)) || !keep(r.t, r.d)) continue;
       n++;
-      if (r.t === 'ev' && r.d.player) ingest.learn(r.d.ip, r.d.player);
+      // only from a player's own instance: an id-less event's player was itself a guess from the ip
+      if (r.t === 'ev' && r.d.player && playerOf(r.d.host || '') === r.d.player) ingest.learn(r.d.ip, r.d.player, r.d.ua);
     } catch { /* blank or torn last line after a crash */ }
   }
   console.log(`[state] restored ${n} events from ${REC_NAME}`);
@@ -143,8 +144,11 @@ async function search(queryString, start) { // one finished query job -> its eve
   throw new Error('query job timed out');
 }
 
+// Pause between NG-SIEM polls. A screen can change it live (POST /poll, the settings screen) to back off when
+// the SIEM rate-limits us; it takes effect after the pause in progress, and a restart goes back to NGSIEM_POLL_MS.
+const POLL_CHOICES = [1000, 2000, 4000, 8000, 15000, 30000];
+let pollMs = Number(env.NGSIEM_POLL_MS || 4000);
 async function ngsiem() {
-  const pollMs = Number(env.NGSIEM_POLL_MS || 4000);
   const lookback = Number(env.NGSIEM_LOOKBACK_S || 120); // must exceed ingest lag or events are missed
   // shortcut: polls a rolling window and keeps the newest N, so a scanner flood is sampled, not
   // complete. Upgrade to an isLive query job if the feed must be lossless.
@@ -428,7 +432,7 @@ function authed(req) {
 }
 if (!PASS && !/^(127\.|localhost$|::1$)/.test(HOST)) console.warn(`WARNING: listening on ${HOST} with no DASH_PASSWORD: anyone who can reach this port sees player IPs and requests.`);
 const health = () => ({ source: SOURCE, evAge: H.evAt ? Date.now() - H.evAt : null, lag: H.lag, pollAge: H.pollAt ? Date.now() - H.pollAt : null,
-  rules: RULES_ON, rulesAge: H.rulesAt ? Date.now() - H.rulesAt : null, rulesErr: H.rulesErr, journal: REC_PATH ? H.bytes : null, kept: backlog.length, screens: clients.size });
+  rules: RULES_ON, rulesAge: H.rulesAt ? Date.now() - H.rulesAt : null, rulesErr: H.rulesErr, journal: REC_PATH ? H.bytes : null, kept: backlog.length, screens: clients.size, pollMs: SOURCE === 'ngsiem' ? pollMs : null });
 http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   if (!authed(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Blackwall 0P3R4T0R", charset="UTF-8"' }).end('password required'); return; }
@@ -440,6 +444,14 @@ http.createServer((req, res) => {
     if (!who.length) { res.writeHead(409).end('no divers seen yet'); return; }
     for (let i = 0; i < n; i++) setTimeout(() => { const d = { id: `sim-${Date.now()}-${i}`, ts: Date.now(), rule: `SIM caught in the act #${i + 1}`, sev: 50, player: who[i % who.length], ip: '' }; for (const c of clients) send(c, 'rule', d); }, i * 900);
     res.writeHead(202).end(`simulating ${n} rule hits across ${who.length} divers`);
+    return;
+  }
+  if (p === '/poll' && req.method === 'POST' && req.headers['x-poll']) { // custom header: same reason as /sim
+    const ms = Number(new URL(req.url, 'http://x').searchParams.get('ms'));
+    if (!POLL_CHOICES.includes(ms)) { res.writeHead(400).end(`ms must be one of ${POLL_CHOICES.join(', ')}`); return; }
+    pollMs = ms; console.log(`[ngsiem] poll pause set to ${ms} ms from a screen`);
+    const h = health(); for (const c of clients) send(c, 'health', h);
+    res.writeHead(204).end();
     return;
   }
   if (p === '/events') {

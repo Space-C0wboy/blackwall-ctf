@@ -286,6 +286,9 @@ main { display: grid; grid-template-columns: minmax(19rem, 23vw) 1fr minmax(22re
 .set-i input { appearance: none; width: 1.05rem; height: 1.05rem; margin: 0; border: 1px solid var(--green-dim); background: #05100a; cursor: pointer; }
 .set-i input:checked { background: var(--green); box-shadow: 0 0 10px rgba(57,255,20,.6), inset 0 0 0 3px #05100a; }
 .set-i input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.set-sel { grid-template-columns: 4.2rem 8.6rem 1fr; }
+.set-sel select { font: inherit; color: var(--green); background: #05100a; border: 1px solid var(--green-dim); padding: .1rem .2rem; cursor: pointer; }
+.set-sel select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .set-i b { font-weight: normal; color: var(--txt); letter-spacing: .06em; } .set-i span { color: var(--dim); font-size: .8rem; }
 .set-bar { grid-column: 1 / -1; display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
 .set-bar button { all: unset; cursor: pointer; padding: .2rem .9rem; border: 1px solid var(--green); color: var(--green); font: 1.3rem var(--pix); letter-spacing: .1em; }

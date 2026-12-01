@@ -306,6 +306,19 @@
     }
     panel.append(fs);
   }
+  // The one server-side setting: it changes the board for every screen, and a server restart puts it back.
+  const pollSet = el('fieldset', 'set-g'), pollRow = el('label', 'set-i set-sel'), pollSel = el('select');
+  const pollOpt = (ms) => pollSel.append(new Option(`${ms / 1000} s`, ms));
+  [1000, 2000, 4000, 8000, 15000, 30000].forEach(pollOpt);
+  pollSel.addEventListener('change', () => fetch(`/poll?ms=${pollSel.value}`, { method: 'POST', headers: { 'x-poll': '1' } }));
+  pollRow.append(pollSel, el('b', '', 'SIEM poll pause'), el('span', '', 'wait between NG-SIEM searches, for every screen. Go longer if the SIEM rate-limits us; a server restart resets it'));
+  pollSet.append(el('legend', '', 'SERVER'), pollRow); pollSet.hidden = true; panel.append(pollSet);
+  on('health', (h) => {
+    pollSet.hidden = h.pollMs == null; // only the ngsiem source polls
+    if (h.pollMs == null || document.activeElement === pollSel) return;
+    if (![...pollSel.options].some((o) => Number(o.value) === h.pollMs)) pollOpt(h.pollMs); // an odd NGSIEM_POLL_MS from .env
+    pollSel.value = h.pollMs;
+  });
   on('cfg', (k) => { if (checks[k]) checks[k].checked = cfg[k]; }); // keep in step with the header button and console
   function preset(name) { // high = everything, low = calm for projectors, off = nothing but the data
     for (const k of Object.keys(DEFAULTS)) {

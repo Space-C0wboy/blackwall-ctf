@@ -325,11 +325,14 @@
 
   const ADJ = ['neon', 'glitch', 'turbo', 'static', 'pixel', 'chrome', 'laser', 'fuzzy', 'hyper', 'zero', 'mango', 'tofu', 'void', 'soda', 'mochi', 'rogue'];
   const ANI = ['tanuki', 'gecko', 'moth', 'corgi', 'axolotl', 'crow', 'ferret', 'mantis', 'otter', 'possum', 'koi', 'bat', 'lynx', 'newt', 'wasp', 'yak'];
+  const ipSeen = new Map(), sharedIp = (ip) => (ipSeen.get(ip)?.size || 0) > 1; // ip -> the players seen on it
   function getOp(ev) {
     const key = ev.player || ev.ip;
     let o = ops.get(key);
     if (o) return o;
-    if (ev.player && (o = ops.get(ev.ip))) { ops.delete(ev.ip); o.key = key; o.named = true; ops.set(key, o); return o; } // seen by ip first, now we know who it is
+    // An ip several players share keeps its own card: the server could not say whose that traffic was.
+    if (ev.player && ev.ip) { let s = ipSeen.get(ev.ip); if (!s) ipSeen.set(ev.ip, s = new Set()); s.add(ev.player); }
+    if (ev.player && !sharedIp(ev.ip) && (o = ops.get(ev.ip))) { ops.delete(ev.ip); o.key = key; o.named = true; ops.set(key, o); return o; } // seen by ip first, now we know who it is
     // Internet noise must not grow this map without bound: past the cap, the quietest stranger makes room. Players are never dropped.
     if (ops.size >= 150) { const old = [...ops.values()].filter((p) => !p.named && p.key !== focus).sort((a, b) => a.last - b.last)[0]; if (old) ops.delete(old.key); }
     const h = hash(key);
@@ -851,7 +854,7 @@
       o.card.className = 'op' + (o.named ? '' : ' rando') + (live ? ' live' : '') + (idle > 60000 ? ' away' : '') + (focus === o.key ? ' focus' : '');
       o.stuck = !o.guest && cfg.stuck && !spoiler && o.sinceProg >= 40 && now - o.progAt > STUCK_MS && idle < 300000;
       // who is this, if not a player: a scanner by its tool, a bot by its client, otherwise some rando
-      const what = o.named ? '' : o.tools.size ? 'SCANNER' : o.ai || /^(script|headless)$/.test(o.client || '') ? 'BOT' : o.guest ? 'VISITOR' : 'RANDO';
+      const what = o.named ? '' : sharedIp(o.key) ? `SHARED x${ipSeen.get(o.key).size}` : o.tools.size ? 'SCANNER' : o.ai || /^(script|headless)$/.test(o.client || '') ? 'BOT' : o.guest ? 'VISITOR' : 'RANDO';
       o.badges = [what, o.oob && 'OOB', o.stuck && 'STUCK', o.ai && (o.ai === 'agent?' ? 'BOT?' : 'AI'), o.blood && '1ST', o === loud && 'LOUD', o === ghost && 'GHOST', o.key === kicker && 'KICKER', o.owl && 'OWL'].filter(Boolean);
       o.bdEl.textContent = o.badges.join(' ');
       STAGES.forEach(([k], n) => o.chEl.children[n].classList.toggle('on', o.chain.has(k)));
